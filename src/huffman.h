@@ -164,6 +164,6 @@ class HuffmanCode {
 
 class Huffman : public Compressor {
  protected:
-  absl::StatusOr<std::unique_ptr<std::istream>> Compress(
+  absl::StatusOr<std::unique_ptr<BitStream>> Compress(
       std::string input) override;
 };

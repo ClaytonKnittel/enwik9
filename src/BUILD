@@ -20,7 +20,9 @@ cc_library(
     hdrs = ["compressor.h"],
     srcs = ["compressor.cc"],
     deps = [
+        ":bit_stream",
         ":util",
+        "@abseil-cpp//absl/log:absl_check",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",

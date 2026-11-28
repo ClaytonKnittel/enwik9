@@ -278,24 +278,17 @@ void HuffmanCode::Encode(std::string_view input, BitStream& stream) const {
   }
 }
 
-absl::StatusOr<std::unique_ptr<std::istream>> Huffman::Compress(
+absl::StatusOr<std::unique_ptr<BitStream>> Huffman::Compress(
     std::string input) {
-  absl::flat_hash_map<Char, size_t> chars = CharFrequency(input);
+  auto tree = HuffmanTree::BuildFromCorpus(input);
 
-  std::ostringstream out;
-  out << "Total unique chars: " << chars.size() << std::endl;
+  // First, serialize the huffman tree
+  auto stream = std::make_unique<BitStream>();
+  tree.Serialize(*stream);
 
-  std::vector<std::pair<Char, size_t>> sorted_chars(chars.begin(), chars.end());
-  absl::c_sort(sorted_chars, [](const auto& lhs, const auto& rhs) {
-    return lhs.second > rhs.second;
-  });
-  // for (auto [c, count] : sorted_chars) {
-  //   out << c << " " << count << std::endl;
-  // }
+  // Then, encode the input text.
+  auto code = HuffmanCode::Build(tree);
+  code.Encode(input, *stream);
 
-  auto tree = HuffmanTree::BuildFromFrequencies(sorted_chars);
-  out << "Tree depth: " << tree.Depth() << std::endl;
-  out << tree;
-
-  return std::make_unique<std::istringstream>(std::move(out).str());
+  return stream;
 }

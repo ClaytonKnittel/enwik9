@@ -4,6 +4,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "absl/log/absl_check.h"
 #include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
 
@@ -24,7 +25,7 @@ absl::StatusOr<std::string> ReadToString(std::string_view file_path) {
   return std::move(str).str();
 }
 
-absl::Status WriteToFile(std::istream& stream, std::string_view file_path) {
+absl::Status WriteToFile(const BitStream& stream, std::string_view file_path) {
   std::filesystem::path path = file_path;
   std::ofstream file(path);
   if (!file) {
@@ -32,10 +33,7 @@ absl::Status WriteToFile(std::istream& stream, std::string_view file_path) {
         absl::StrCat("Failed to open file \"", file_path, "\" for writing"));
   }
 
-  if (!(file << stream.rdbuf())) {
-    return absl::UnknownError(absl::StrCat("Failed to write to file"));
-  }
-
+  ABSL_CHECK(stream.WriteToOstream(file));
   return absl::OkStatus();
 }
 
@@ -44,7 +42,7 @@ absl::Status WriteToFile(std::istream& stream, std::string_view file_path) {
 absl::Status Compressor::CompressFile(std::string_view input,
                                       std::string_view output) {
   ASSIGN_OR_RETURN(std::string file_contents, ReadToString(input));
-  ASSIGN_OR_RETURN(std::unique_ptr<std::istream> compressed_text,
+  ASSIGN_OR_RETURN(std::unique_ptr<BitStream> compressed_text,
                    Compress(std::move(file_contents)));
   return WriteToFile(*compressed_text, output);
 }

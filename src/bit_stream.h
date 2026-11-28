@@ -1,6 +1,7 @@
 #pragma once
 
 #include <compare>
+#include <iostream>
 #include <iterator>
 #include <limits>
 #include <vector>
@@ -96,6 +97,8 @@ class BitStream {
   BitIterator end() const {
     return BitIterator(buffer_.data(), pos_);
   }
+
+  [[nodiscard]] std::ostream& WriteToOstream(std::ostream& out) const;
 
  private:
   friend BitStream& operator<<(BitStream&, std::string_view);

@@ -5,6 +5,8 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 
+#include "src/bit_stream.h"
+
 class Compressor {
  public:
   virtual ~Compressor() = default;
@@ -12,6 +14,6 @@ class Compressor {
   absl::Status CompressFile(std::string_view input, std::string_view output);
 
  protected:
-  virtual absl::StatusOr<std::unique_ptr<std::istream>> Compress(
+  virtual absl::StatusOr<std::unique_ptr<BitStream>> Compress(
       std::string input) = 0;
 };
