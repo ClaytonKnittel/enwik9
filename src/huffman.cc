@@ -11,6 +11,7 @@
 #include "absl/status/statusor.h"
 #include "absl/types/span.h"
 
+#include "src/bit_stream.h"
 #include "src/char.h"
 
 namespace {
@@ -110,6 +111,82 @@ void HuffmanTree::Iterator::PushNode(const Node* n) {
   }
 }
 
+struct HuffmanTree::Impl {
+  static size_t NodeDepth(const OrChar<NodePtr>& n) {
+    return std::visit(absl::Overload{
+                          [](Char) -> size_t {
+                            return 0;
+                          },
+                          [](const NodePtr& n) {
+                            return Depth(*n);
+                          },
+                      },
+                      n);
+  }
+
+  static size_t Depth(const Node& node) {
+    return 1 + std::max(NodeDepth(node.zero), NodeDepth(node.one));
+  }
+
+  static constexpr bool kChild = false;
+  static constexpr bool kLeaf = true;
+
+  static void SerializeArm(const OrChar<NodePtr>& arm, BitStream& stream) {
+    std::visit(absl::Overload{[&stream](Char c) {
+                                stream.Put(kLeaf);
+                                stream << c;
+                              },
+                              [&stream](const NodePtr& n) {
+                                stream.Put(kChild);
+                                SerializeNode(*n, stream);
+                              }},
+               arm);
+  }
+
+  static void SerializeNode(const Node& node, BitStream& stream) {
+    SerializeArm(node.zero, stream);
+    SerializeArm(node.one, stream);
+  }
+
+  static OrChar<NodePtr> ParseArm(BitStream::const_iterator& it) {
+    if (*(it++) == kLeaf) {
+      return Char::Parse(it);
+    } else {
+      return ParseNode(it);
+    }
+  }
+
+  static NodePtr ParseNode(BitStream::const_iterator& it) {
+    auto zero = ParseArm(it);
+    auto one = ParseArm(it);
+    return std::make_unique<Node>(
+        Node{.zero = std::move(zero), .one = std::move(one)});
+  }
+
+  static void Print(std::ostream& out, const Node& node, size_t depth) {
+    if (depth > 7) return;
+
+    out << std::string(depth * 2, ' ') << "0:";
+
+    if (const Char* c = std::get_if<Char>(&node.zero)) {
+      out << " " << *c << std::endl;
+    } else {
+      out << std::endl;
+      const Node& zero = *std::get<NodePtr>(node.zero);
+      Print(out, zero, depth + 1);
+    }
+
+    out << std::string(depth * 2, ' ') << "1:";
+    if (const Char* c = std::get_if<Char>(&node.one)) {
+      out << " " << *c << std::endl;
+    } else {
+      out << std::endl;
+      const Node& zero = *std::get<NodePtr>(node.one);
+      Print(out, zero, depth + 1);
+    }
+  }
+};
+
 HuffmanTree HuffmanTree::BuildFromCorpus(std::string_view input) {
   absl::flat_hash_map<Char, size_t> chars = CharFrequency(input);
   std::vector<std::pair<Char, size_t>> chars_vec(chars.begin(), chars.end());
@@ -158,6 +235,11 @@ HuffmanTree HuffmanTree::BuildFromFrequencies(
                     std::move(nodes[0].first));
 }
 
+HuffmanTree HuffmanTree::Parse(BitStream::const_iterator& it) {
+  auto root = Impl::ParseNode(it);
+  return HuffmanTree(std::move(*root));
+}
+
 std::string HuffmanTree::DecodeToString(const BitStream& stream) {
   auto state = Decode(stream);
   std::ostringstream out;
@@ -167,43 +249,17 @@ std::string HuffmanTree::DecodeToString(const BitStream& stream) {
   return out.str();
 }
 
-size_t HuffmanTree::NodeDepth(const OrChar<NodePtr>& n) {
-  return std::visit(absl::Overload{
-                        [](Char) -> size_t {
-                          return 0;
-                        },
-                        [](const NodePtr& n) {
-                          return DepthImpl(*n);
-                        },
-                    },
-                    n);
+void HuffmanTree::Serialize(BitStream& stream) const {
+  Impl::SerializeNode(root_, stream);
 }
 
-size_t HuffmanTree::DepthImpl(const Node& node) {
-  return 1 + std::max(NodeDepth(node.zero), NodeDepth(node.one));
+size_t HuffmanTree::Depth() const {
+  return Impl::Depth(root_);
 }
 
-void HuffmanTree::PrintImpl(std::ostream& out, const Node& node, size_t depth) {
-  if (depth > 7) return;
-
-  out << std::string(depth * 2, ' ') << "0:";
-
-  if (const Char* c = std::get_if<Char>(&node.zero)) {
-    out << " " << *c << std::endl;
-  } else {
-    out << std::endl;
-    const Node& zero = *std::get<NodePtr>(node.zero);
-    PrintImpl(out, zero, depth + 1);
-  }
-
-  out << std::string(depth * 2, ' ') << "1:";
-  if (const Char* c = std::get_if<Char>(&node.one)) {
-    out << " " << *c << std::endl;
-  } else {
-    out << std::endl;
-    const Node& zero = *std::get<NodePtr>(node.one);
-    PrintImpl(out, zero, depth + 1);
-  }
+std::ostream& operator<<(std::ostream& out, const HuffmanTree& tree) {
+  HuffmanTree::Impl::Print(out, tree.root_, 0);
+  return out;
 }
 
 HuffmanCode HuffmanCode::Build(const HuffmanTree& tree) {

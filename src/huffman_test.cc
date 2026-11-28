@@ -147,4 +147,20 @@ TEST(HuffmanTest, RoundTripWikiSample) {
       "army led by [[Nestor Makhno]]).");
 }
 
+TEST(HuffmanTest, SerializeTree) {
+  auto tree = HuffmanTree::BuildFromCorpus("aaaabbc");
+
+  BitStream stream;
+  tree.Serialize(stream);
+
+  auto it = stream.begin();
+  auto parsed_tree = HuffmanTree::Parse(it);
+  EXPECT_EQ(it, stream.end());
+
+  EXPECT_THAT(parsed_tree,
+              UnorderedElementsAre(HasEncodedLength(Char::ascii('a'), 1),
+                                   HasEncodedLength(Char::ascii('b'), 2),
+                                   HasEncodedLength(Char::ascii('c'), 2)));
+}
+
 }  // namespace

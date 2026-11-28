@@ -32,6 +32,13 @@ class BitStream {
       return ((buffer_[i] >> b) & 0x1) != 0;
     }
 
+    uint8_t Read8() {
+      return ReadImpl<uint8_t>();
+    }
+    uint32_t Read32() {
+      return ReadImpl<uint32_t>();
+    }
+
     friend bool operator==(const BitIterator& l, const BitIterator& r) {
       return l.pos_ == r.pos_;
     }
@@ -45,6 +52,15 @@ class BitStream {
     }
 
    private:
+    template <typename T>
+    T ReadImpl() {
+      T out = 0;
+      for (uint32_t i = 0; i < std::numeric_limits<T>::digits; ++i) {
+        out |= T{*(*this)++} << i;
+      }
+      return out;
+    }
+
     const uint64_t* buffer_;
     size_t pos_;
   };
@@ -62,6 +78,18 @@ class BitStream {
     pos_++;
   }
 
+  void Put(uint8_t byte) {
+    for (uint32_t i = 0; i < 8; ++i) {
+      Put(static_cast<bool>((byte >> i) & 0x1));
+    }
+  }
+
+  void Put(uint32_t word) {
+    for (uint32_t i = 0; i < 32; ++i) {
+      Put(static_cast<bool>((word >> i) & 0x1));
+    }
+  }
+
   BitIterator begin() const {
     return BitIterator(buffer_.data(), 0);
   }
@@ -70,6 +98,8 @@ class BitStream {
   }
 
  private:
+  friend BitStream& operator<<(BitStream&, std::string_view);
+
   std::vector<uint64_t> buffer_;
   size_t pos_ = 0;
 };

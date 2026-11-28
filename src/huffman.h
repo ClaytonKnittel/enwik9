@@ -1,6 +1,5 @@
 #pragma once
 
-#include <compare>
 #include <istream>
 #include <iterator>
 #include <memory>
@@ -103,9 +102,9 @@ class HuffmanTree {
   static HuffmanTree BuildFromFrequencies(
       absl::Span<const std::pair<Char, size_t>> char_frequencies);
 
-  size_t Depth() const {
-    return DepthImpl(root_);
-  }
+  static HuffmanTree Parse(BitStream::const_iterator& it);
+
+  size_t Depth() const;
 
   Iterator begin() const {
     return Iterator(root_);
@@ -121,18 +120,14 @@ class HuffmanTree {
 
   std::string DecodeToString(const BitStream& stream);
 
-  friend std::ostream& operator<<(std::ostream& out, const HuffmanTree& tree) {
-    PrintImpl(out, tree.root_, 0);
-    return out;
-  }
+  void Serialize(BitStream&) const;
+
+  friend std::ostream& operator<<(std::ostream& out, const HuffmanTree& tree);
 
  private:
   explicit HuffmanTree(Node root) : root_(std::move(root)) {}
 
-  static size_t NodeDepth(const OrChar<NodePtr>& n);
-  static size_t DepthImpl(const Node& node);
-
-  static void PrintImpl(std::ostream& out, const Node& node, size_t depth);
+  struct Impl;
 
   Node root_;
 };

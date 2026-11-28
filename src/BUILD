@@ -9,6 +9,7 @@ cc_binary(
 cc_library(
     name = "bit_stream",
     hdrs = ["bit_stream.h"],
+    srcs = ["bit_stream.cc"],
     deps = [
         "@abseil-cpp//absl/types:span",
     ]
@@ -56,6 +57,7 @@ cc_library(
     hdrs = ["char.h"],
     srcs = ["char.cc"],
     deps = [
+        ":bit_stream",
         "@abseil-cpp//absl/log:absl_check",
     ]
 )
