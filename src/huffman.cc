@@ -240,8 +240,9 @@ HuffmanTree HuffmanTree::Parse(BitStream::const_iterator& it) {
   return HuffmanTree(std::move(*root));
 }
 
-std::string HuffmanTree::DecodeToString(const BitStream& stream) {
-  auto state = Decode(stream);
+std::string HuffmanTree::DecodeToString(BitStream::const_iterator begin,
+                                        BitStream::const_iterator end) {
+  auto state = Decode(begin, end);
   std::ostringstream out;
   while (auto c = state.Next()) {
     out << *c;
@@ -271,12 +272,10 @@ HuffmanCode HuffmanCode::Build(const HuffmanTree& tree) {
   return HuffmanCode(std::move(char_map));
 }
 
-BitStream HuffmanCode::Encode(std::string_view input) const {
-  BitStream out;
+void HuffmanCode::Encode(std::string_view input, BitStream& stream) const {
   for (Char c : Char::ParseString(input)) {
-    out << code(c);
+    stream << code(c);
   }
-  return out;
 }
 
 absl::StatusOr<std::unique_ptr<std::istream>> Huffman::Compress(

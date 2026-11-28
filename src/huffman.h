@@ -114,11 +114,13 @@ class HuffmanTree {
     return Iterator(Iterator::EndTag{});
   }
 
-  DecoderState Decode(const BitStream& stream) {
-    return DecoderState(*this, stream.begin(), stream.end());
+  DecoderState Decode(BitStream::const_iterator begin,
+                      BitStream::const_iterator end) {
+    return DecoderState(*this, begin, end);
   }
 
-  std::string DecodeToString(const BitStream& stream);
+  std::string DecodeToString(BitStream::const_iterator begin,
+                             BitStream::const_iterator end);
 
   void Serialize(BitStream&) const;
 
@@ -151,7 +153,7 @@ class HuffmanCode {
     return map_.end();
   }
 
-  BitStream Encode(std::string_view input) const;
+  void Encode(std::string_view input, BitStream& stream) const;
 
  private:
   explicit HuffmanCode(absl::flat_hash_map<Char, CharacterCode>&& map)

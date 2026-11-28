@@ -3,6 +3,8 @@
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
+#include "src/bit_stream.h"
+
 using ::testing::ElementsAre;
 using ::testing::UnorderedElementsAre;
 
@@ -20,10 +22,30 @@ void ExpectRoundTrip(std::string_view input) {
   auto tree = HuffmanTree::BuildFromCorpus(input);
   auto code = HuffmanCode::Build(tree);
 
-  auto compressed = code.Encode(input);
-  auto inflated = tree.DecodeToString(compressed);
+  BitStream stream;
+  code.Encode(input, stream);
+  auto inflated = tree.DecodeToString(stream.begin(), stream.end());
 
   EXPECT_EQ(inflated, input);
+}
+
+void ExpectRoundTripWithHuffmanSerialization(std::string_view input) {
+  BitStream stream;
+  {
+    auto tree = HuffmanTree::BuildFromCorpus(input);
+    auto code = HuffmanCode::Build(tree);
+
+    tree.Serialize(stream);
+    code.Encode(input, stream);
+  }
+
+  {
+    auto it = stream.begin();
+    auto tree = HuffmanTree::Parse(it);
+    auto inflated = tree.DecodeToString(it, stream.end());
+
+    EXPECT_EQ(inflated, input);
+  }
 }
 
 TEST(HuffmanTest, Simple) {
@@ -121,7 +143,8 @@ TEST(HuffmanTest, EncodeCorpus) {
   auto tree = HuffmanTree::BuildFromCorpus(input);
   auto code = HuffmanCode::Build(tree);
 
-  auto compressed = code.Encode(input);
+  BitStream compressed;
+  code.Encode(input, compressed);
 
   static constexpr bool k0 = false;
   static constexpr bool k1 = true;
@@ -161,6 +184,23 @@ TEST(HuffmanTest, SerializeTree) {
               UnorderedElementsAre(HasEncodedLength(Char::ascii('a'), 1),
                                    HasEncodedLength(Char::ascii('b'), 2),
                                    HasEncodedLength(Char::ascii('c'), 2)));
+}
+
+TEST(HuffmanTest, RoundTripFullSimple) {
+  ExpectRoundTripWithHuffmanSerialization("abcdabcdabcabcababaa");
+}
+
+TEST(HuffmanTest, RoundTripFullWikiSample) {
+  ExpectRoundTripWithHuffmanSerialization(
+      "Anarchists participated alongside the [[Bolsheviks]] in both February "
+      "and October revolutions, many anarchists initially supporting the "
+      "Bolshevik coup. However the Bolsheviks soon turned against the "
+      "anarchists and other left-wing opposition, a conflict which culminated "
+      "in the 1918 [[Kronstadt rebellion]]. Anarchists in central Russia were "
+      "imprisoned or driven underground, or joined the victorious Bolsheviks. "
+      "In [[Ukraine]] anarchists fought in the [[Russian Civil War|civil war]] "
+      "against both Whites and Bolsheviks within the Makhnovshchina peasant "
+      "army led by [[Nestor Makhno]]).");
 }
 
 }  // namespace

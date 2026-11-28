@@ -46,6 +46,7 @@ cc_test(
     name = "huffman_test",
     srcs = ["huffman_test.cc"],
     deps = [
+        ":bit_stream",
         ":huffman",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
