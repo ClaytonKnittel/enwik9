@@ -54,6 +54,20 @@ auto HuffmanTree::MapNode(OrChar<T>&& or_char, F&& f) {
                     std::move(or_char));
 }
 
+HuffmanTree::OrChar<const HuffmanTree::Node*> HuffmanTree::NodeChild(
+    const Node& n, bool one) {
+  return std::visit(
+      absl::Overload{
+          [](Char c) -> OrChar<const Node*> {
+            return c;
+          },
+          [](const std::unique_ptr<Node>& n) -> OrChar<const Node*> {
+            return n.get();
+          },
+      },
+      one ? n.one : n.zero);
+}
+
 std::pair<Char, CharacterCode> HuffmanTree::Iterator::operator*() const {
   const Node* n = stack_.back();
   size_t i = stack_.size() - 1;
@@ -96,6 +110,12 @@ void HuffmanTree::Iterator::PushNode(const Node* n) {
   }
 }
 
+HuffmanTree HuffmanTree::BuildFromCorpus(std::string_view input) {
+  absl::flat_hash_map<Char, size_t> chars = CharFrequency(input);
+  std::vector<std::pair<Char, size_t>> chars_vec(chars.begin(), chars.end());
+  return HuffmanTree::BuildFromFrequencies(chars_vec);
+}
+
 HuffmanTree HuffmanTree::BuildFromFrequencies(
     absl::Span<const std::pair<Char, size_t>> char_frequencies) {
   std::vector<std::pair<OrChar<Node>, size_t>> nodes;
@@ -136,6 +156,15 @@ HuffmanTree HuffmanTree::BuildFromFrequencies(
                         },
                     },
                     std::move(nodes[0].first));
+}
+
+std::string HuffmanTree::DecodeToString(const BitStream& stream) {
+  auto state = Decode(stream);
+  std::ostringstream out;
+  while (auto c = state.Next()) {
+    out << *c;
+  }
+  return out.str();
 }
 
 size_t HuffmanTree::NodeDepth(const OrChar<NodePtr>& n) {
@@ -189,7 +218,7 @@ HuffmanCode HuffmanCode::Build(const HuffmanTree& tree) {
 BitStream HuffmanCode::Encode(std::string_view input) const {
   BitStream out;
   for (Char c : Char::ParseString(input)) {
-    out << this->code(c);
+    out << code(c);
   }
   return out;
 }

@@ -3,6 +3,7 @@
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
+using ::testing::ElementsAre;
 using ::testing::UnorderedElementsAre;
 
 namespace {
@@ -13,6 +14,16 @@ MATCHER_P(EncodedLength, expected_length, "") {
 
 MATCHER_P2(HasEncodedLength, expected_char, expected_length, "") {
   return arg.first == expected_char && arg.second.length == expected_length;
+}
+
+void ExpectRoundTrip(std::string_view input) {
+  auto tree = HuffmanTree::BuildFromCorpus(input);
+  auto code = HuffmanCode::Build(tree);
+
+  auto compressed = code.Encode(input);
+  auto inflated = tree.DecodeToString(compressed);
+
+  EXPECT_EQ(inflated, input);
 }
 
 TEST(HuffmanTest, Simple) {
@@ -103,6 +114,37 @@ TEST(HuffmanTest, EncodeSimple) {
   EXPECT_THAT(code,
               UnorderedElementsAre(HasEncodedLength(Char::ascii('a'), 1),
                                    HasEncodedLength(Char::ascii('b'), 1)));
+}
+
+TEST(HuffmanTest, EncodeCorpus) {
+  std::string_view input = "aaaaabbbbbaaaaa";
+  auto tree = HuffmanTree::BuildFromCorpus(input);
+  auto code = HuffmanCode::Build(tree);
+
+  auto compressed = code.Encode(input);
+
+  static constexpr bool k0 = false;
+  static constexpr bool k1 = true;
+  EXPECT_THAT(compressed, ElementsAre(k0, k0, k0, k0, k0,  //
+                                      k1, k1, k1, k1, k1,  //
+                                      k0, k0, k0, k0, k0));
+}
+
+TEST(HuffmanTest, RoundTripSimple) {
+  ExpectRoundTrip("abcdabcdabcabcababaa");
+}
+
+TEST(HuffmanTest, RoundTripWikiSample) {
+  ExpectRoundTrip(
+      "Anarchists participated alongside the [[Bolsheviks]] in both February "
+      "and October revolutions, many anarchists initially supporting the "
+      "Bolshevik coup. However the Bolsheviks soon turned against the "
+      "anarchists and other left-wing opposition, a conflict which culminated "
+      "in the 1918 [[Kronstadt rebellion]]. Anarchists in central Russia were "
+      "imprisoned or driven underground, or joined the victorious Bolsheviks. "
+      "In [[Ukraine]] anarchists fought in the [[Russian Civil War|civil war]] "
+      "against both Whites and Bolsheviks within the Makhnovshchina peasant "
+      "army led by [[Nestor Makhno]]).");
 }
 
 }  // namespace

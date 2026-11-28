@@ -1,8 +1,10 @@
 #pragma once
 
+#include <compare>
 #include <istream>
 #include <iterator>
 #include <memory>
+#include <variant>
 
 #include "absl/container/flat_hash_map.h"
 #include "absl/status/statusor.h"
@@ -32,6 +34,8 @@ class HuffmanTree {
   };
 
   using NodePtr = std::unique_ptr<Node>;
+
+  static OrChar<const Node*> NodeChild(const Node& n, bool one);
 
   class Iterator {
    public:
@@ -63,10 +67,39 @@ class HuffmanTree {
     uint32_t mask_ = 0;
   };
 
+  class DecoderState {
+   public:
+    DecoderState(const HuffmanTree& tree, BitStream::const_iterator begin,
+                 BitStream::const_iterator end)
+        : tree_(tree), it_(begin), end_(end) {}
+
+    std::optional<Char> Next() {
+      if (it_ == end_) {
+        return std::nullopt;
+      }
+
+      const auto* n = &tree_.root_;
+      while (true) {
+        auto child = NodeChild(*n, *it_++);
+        if (const auto* c = std::get_if<Char>(&child)) {
+          return *c;
+        }
+
+        n = std::get<const Node*>(child);
+      }
+    }
+
+   private:
+    const HuffmanTree& tree_;
+    BitStream::const_iterator it_;
+    BitStream::const_iterator end_;
+  };
+
  public:
   using value_type = Iterator::value_type;
   using const_iterator = Iterator;
 
+  static HuffmanTree BuildFromCorpus(std::string_view input);
   static HuffmanTree BuildFromFrequencies(
       absl::Span<const std::pair<Char, size_t>> char_frequencies);
 
@@ -81,6 +114,12 @@ class HuffmanTree {
   Iterator end() const {
     return Iterator(Iterator::EndTag{});
   }
+
+  DecoderState Decode(const BitStream& stream) {
+    return DecoderState(*this, stream.begin(), stream.end());
+  }
+
+  std::string DecodeToString(const BitStream& stream);
 
   friend std::ostream& operator<<(std::ostream& out, const HuffmanTree& tree) {
     PrintImpl(out, tree.root_, 0);
@@ -127,7 +166,6 @@ class HuffmanCode {
 };
 
 class Huffman : public Compressor {
- public:
  protected:
   absl::StatusOr<std::unique_ptr<std::istream>> Compress(
       std::string input) override;

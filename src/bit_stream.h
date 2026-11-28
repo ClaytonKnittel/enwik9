@@ -1,6 +1,7 @@
 #pragma once
 
 #include <compare>
+#include <iterator>
 #include <limits>
 #include <vector>
 
@@ -9,6 +10,9 @@ class BitStream {
 
   class BitIterator {
    public:
+    using value_type = bool;
+    using iterator_concept = std::forward_iterator_tag;
+
     BitIterator(const uint64_t* buffer, size_t pos)
         : buffer_(buffer), pos_(pos) {}
 
@@ -28,6 +32,13 @@ class BitStream {
       return ((buffer_[i] >> b) & 0x1) != 0;
     }
 
+    friend bool operator==(const BitIterator& l, const BitIterator& r) {
+      return l.pos_ == r.pos_;
+    }
+    friend bool operator!=(const BitIterator& l, const BitIterator& r) {
+      return !(l == r);
+    }
+
     friend std::strong_ordering operator<=>(const BitIterator& l,
                                             const BitIterator& r) {
       return l.pos_ <=> r.pos_;
@@ -39,11 +50,14 @@ class BitStream {
   };
 
  public:
+  using value_type = bool;
+  using const_iterator = BitIterator;
+
   void Put(bool bit) {
     if (pos_ % kBitWidth == 0) {
       buffer_.push_back(static_cast<uint64_t>(bit));
     } else {
-      buffer_.back() |= uint64_t{1} << (pos_ % kBitWidth);
+      buffer_.back() |= uint64_t{bit} << (pos_ % kBitWidth);
     }
     pos_++;
   }
