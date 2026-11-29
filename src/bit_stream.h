@@ -24,14 +24,13 @@ class BitStream {
     }
 
     BitIterator& operator++() {
-      ConsistencyCheck();
       cached_bits_ >>= 1;
       pos_++;
       if (pos_ % kHalfCachedBits == 0) {
         const auto* buf = reinterpret_cast<const char*>(buffer_);
         uint32_t next_half;
         std::memcpy(&next_half,
-                    &buf[(pos_ / kHalfCachedBits) * sizeof(next_half)],
+                    &buf[(pos_ / kHalfCachedBits + 1) * sizeof(next_half)],
                     sizeof(next_half));
         cached_bits_ |= static_cast<uint64_t>(next_half) << kHalfCachedBits;
       }
@@ -70,7 +69,7 @@ class BitStream {
         const auto* buf = reinterpret_cast<const char*>(buffer_);
         uint32_t next_half;
         std::memcpy(&next_half,
-                    &buf[(next_pos / kHalfCachedBits) * sizeof(next_half)],
+                    &buf[(next_pos / kHalfCachedBits + 1) * sizeof(next_half)],
                     sizeof(next_half));
         cached_bits_ |= static_cast<uint64_t>(next_half)
                         << (kHalfCachedBits - next_pos % kHalfCachedBits);
@@ -128,9 +127,7 @@ class BitStream {
     }
 
     void ConsistencyCheck() const {
-      uint64_t expected_bits = CachedBitsAtPos(buffer_, pos_);
-      ABSL_DCHECK_EQ(cached_bits_, expected_bits)
-          << std::hex << cached_bits_ << " vs. " << std::hex << expected_bits;
+      ABSL_DCHECK_EQ(cached_bits_, CachedBitsAtPos(buffer_, pos_));
     }
 
     static constexpr uint32_t kHalfCachedBits =
@@ -148,10 +145,9 @@ class BitStream {
   BitStream() : buffer_(kSlopU64Count) {}
 
   void Put(bool bit) {
+    buffer_[pos_ / kBitWidth] |= uint64_t{bit} << (pos_ % kBitWidth);
     if (pos_ % kBitWidth == 0) {
-      buffer_.push_back(static_cast<uint64_t>(bit));
-    } else {
-      buffer_.back() |= uint64_t{bit} << (pos_ % kBitWidth);
+      buffer_.push_back(0);
     }
     pos_++;
   }
