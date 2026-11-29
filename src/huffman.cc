@@ -41,6 +41,20 @@ std::ostream& operator<<(std::ostream& out, const CharacterCode& code) {
 }
 
 template <typename T, typename F>
+auto HuffmanTree::MapNode(const OrChar<T>& or_char, F&& f) {
+  using U = decltype(f(std::declval<const T&>()));
+  return std::visit(absl::Overload{
+                        [](Char c) -> OrChar<U> {
+                          return c;
+                        },
+                        [&f](const T& t) -> OrChar<U> {
+                          return std::forward<F>(f)(t);
+                        },
+                    },
+                    std::move(or_char));
+}
+
+template <typename T, typename F>
 auto HuffmanTree::MapNode(OrChar<T>&& or_char, F&& f) {
   using U = decltype(f(std::declval<T&&>()));
   return std::visit(absl::Overload{
@@ -239,9 +253,87 @@ HuffmanTree HuffmanTree::Parse(BitStream::const_iterator& it) {
   return HuffmanTree(std::move(*root));
 }
 
+std::optional<Char> HuffmanTree::DecoderState::Next() {
+  if (it_ == end_) {
+    return std::nullopt;
+  }
+
+  const Node* n;
+  if (auto prefix = it_.Peek8(end_)) {
+    auto entry = node_cache_[*prefix];
+    it_.Advance(entry.prefix_length);
+
+    if (const Char* c = std::get_if<Char>(&entry.val)) {
+      return *c;
+    }
+
+    n = std::get<const Node*>(entry.val);
+  } else {
+    n = &tree_.root_;
+  }
+
+  while (true) {
+    auto child = NodeChild(*n, *it_++);
+    if (const auto* c = std::get_if<Char>(&child)) {
+      return *c;
+    }
+
+    n = std::get<const Node*>(child);
+  }
+}
+
+std::ostream& operator<<(
+    std::ostream& out, const HuffmanTree::DecoderState::NodeCacheEntry& entry) {
+  if (const auto* c = std::get_if<Char>(&entry.val)) {
+    return out << *c << " (len=" << entry.prefix_length << ")";
+  } else {
+    return out << "node";
+  }
+}
+
+void HuffmanTree::DecoderState::PopulateImpl(NodeCache& cache,
+                                             const OrChar<NodePtr>& n,
+                                             uint32_t key_prefix,
+                                             uint32_t depth) {
+  if (const auto* ptr = std::get_if<NodePtr>(&n)) {
+    if (depth < 8) {
+      return PopulateImpl(cache, **ptr, key_prefix, depth);
+    }
+
+    cache[key_prefix] = NodeCacheEntry{
+        .val = ptr->get(),
+        .prefix_length = 8,
+    };
+    return;
+  }
+
+  auto c = std::get<Char>(n);
+  size_t step = 1u << depth;
+  for (; key_prefix < kNodeCacheSize; key_prefix += step) {
+    cache[key_prefix] = NodeCacheEntry{
+        .val = c,
+        .prefix_length = depth,
+    };
+  }
+}
+
+void HuffmanTree::DecoderState::PopulateImpl(NodeCache& cache, const Node& n,
+                                             uint32_t key_prefix,
+                                             uint32_t depth) {
+  PopulateImpl(cache, n.zero, key_prefix, depth + 1);
+  PopulateImpl(cache, n.one, key_prefix | (1u << depth), depth + 1);
+}
+
+HuffmanTree::DecoderState::NodeCache HuffmanTree::DecoderState::BuildNodeCache(
+    const HuffmanTree& tree) {
+  NodeCache cache;
+  PopulateImpl(cache, tree.root_, 0, 0);
+  return cache;
+}
+
 std::string HuffmanTree::DecodeToString(BitStream::const_iterator begin,
                                         BitStream::const_iterator end) {
-  auto state = Decode(begin, end);
+  auto state = DecoderState(*this, begin, end);
   std::ostringstream out;
   while (auto c = state.Next()) {
     out << *c;

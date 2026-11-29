@@ -33,11 +33,19 @@ class BitStream {
       return ((buffer_[i] >> b) & 0x1) != 0;
     }
 
+    std::optional<uint8_t> Peek8(const BitIterator& end) const {
+      return PeekImpl<uint8_t>(end);
+    }
+
     uint8_t Read8() {
       return ReadImpl<uint8_t>();
     }
     uint32_t Read32() {
       return ReadImpl<uint32_t>();
+    }
+
+    void Advance(size_t bits) {
+      pos_ += bits;
     }
 
     friend bool operator==(const BitIterator& l, const BitIterator& r) {
@@ -60,6 +68,15 @@ class BitStream {
         out |= T{*(*this)++} << i;
       }
       return out;
+    }
+
+    template <typename T>
+    std::optional<T> PeekImpl(const BitIterator& end) const {
+      if (end.pos_ - pos_ < std::numeric_limits<T>::digits) {
+        return std::nullopt;
+      }
+      // Read from a copy of the iterator.
+      return BitIterator(*this).ReadImpl<T>();
     }
 
     const uint64_t* buffer_;

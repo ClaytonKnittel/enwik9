@@ -1,12 +1,30 @@
 #include "src/huffman.h"
 
+#include <variant>
+
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
 #include "src/bit_stream.h"
 
 using ::testing::ElementsAre;
+using ::testing::ElementsAreArray;
 using ::testing::UnorderedElementsAre;
+
+struct HuffmanTestPeer {
+  using Node = HuffmanTree::Node;
+  using NodeCacheEntry = HuffmanTree::DecoderState::NodeCacheEntry;
+
+  static auto MakeDecoder(const HuffmanTree& tree,
+                          BitStream::const_iterator begin,
+                          BitStream::const_iterator end) {
+    return HuffmanTree::DecoderState(tree, begin, end);
+  }
+
+  static const auto& DecoderCache(const HuffmanTree::DecoderState& state) {
+    return state.node_cache_;
+  }
+};
 
 namespace {
 
@@ -16,6 +34,16 @@ MATCHER_P(EncodedLength, expected_length, "") {
 
 MATCHER_P2(HasEncodedLength, expected_char, expected_length, "") {
   return arg.first == expected_char && arg.second.length == expected_length;
+}
+
+MATCHER_P2(IsCharEntry, expected_char, depth, "") {
+  return std::holds_alternative<Char>(arg.val) &&
+         std::get<Char>(arg.val) == (expected_char) &&
+         arg.prefix_length == depth;
+}
+
+MATCHER(IsNodeEntry, "") {
+  return std::holds_alternative<const HuffmanTestPeer::Node*>(arg.val);
 }
 
 void ExpectRoundTrip(std::string_view input) {
@@ -46,6 +74,18 @@ void ExpectRoundTripWithHuffmanSerialization(std::string_view input) {
 
     EXPECT_EQ(inflated, input);
   }
+}
+
+auto DecoderCacheFromInput(std::string_view input) {
+  auto tree = HuffmanTree::BuildFromCorpus(input);
+
+  BitStream stream;
+  auto code = HuffmanCode::Build(tree);
+  code.Encode(input, stream);
+
+  auto decoder =
+      HuffmanTestPeer::MakeDecoder(tree, stream.begin(), stream.end());
+  return HuffmanTestPeer::DecoderCache(decoder);
 }
 
 TEST(HuffmanTest, Simple) {
@@ -201,6 +241,52 @@ TEST(HuffmanTest, RoundTripFullWikiSample) {
       "In [[Ukraine]] anarchists fought in the [[Russian Civil War|civil war]] "
       "against both Whites and Bolsheviks within the Makhnovshchina peasant "
       "army led by [[Nestor Makhno]]).");
+}
+
+TEST(HuffmanTest, DecoderCache) {
+  auto cache = DecoderCacheFromInput("aaaabbc");
+
+  // Codes are:
+  // 0: 'a'
+  // 10: 'b'
+  // 11: 'c'
+  std::vector<IsCharEntryMatcherP2<Char, int>> matchers;
+  matchers.reserve(256);
+  for (uint32_t i = 0; i < 256; i += 4) {
+    matchers.push_back(IsCharEntry(Char::ascii('a'), 1));
+    matchers.push_back(IsCharEntry(Char::ascii('b'), 2));
+    matchers.push_back(IsCharEntry(Char::ascii('a'), 1));
+    matchers.push_back(IsCharEntry(Char::ascii('c'), 2));
+  }
+  EXPECT_THAT(cache, ElementsAreArray(matchers));
+}
+
+TEST(HuffmanTest, DecoderCacheLarger) {
+  auto cache = DecoderCacheFromInput("aaaaaaaabbbbbbccccd");
+
+  // a: 8
+  // b: 6
+  // c: 4
+  // d: 1
+
+  // Codes are:
+  // 00: 'b'
+  // 010: 'c'
+  // 011: 'd'
+  // 1: 'a'
+  std::vector<IsCharEntryMatcherP2<Char, int>> matchers;
+  matchers.reserve(256);
+  for (uint32_t i = 0; i < 256; i += 8) {
+    matchers.push_back(IsCharEntry(Char::ascii('b'), 2));
+    matchers.push_back(IsCharEntry(Char::ascii('a'), 1));
+    matchers.push_back(IsCharEntry(Char::ascii('c'), 3));
+    matchers.push_back(IsCharEntry(Char::ascii('a'), 1));
+    matchers.push_back(IsCharEntry(Char::ascii('b'), 2));
+    matchers.push_back(IsCharEntry(Char::ascii('a'), 1));
+    matchers.push_back(IsCharEntry(Char::ascii('d'), 3));
+    matchers.push_back(IsCharEntry(Char::ascii('a'), 1));
+  }
+  EXPECT_THAT(cache, ElementsAreArray(matchers));
 }
 
 }  // namespace

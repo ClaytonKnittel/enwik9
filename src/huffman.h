@@ -11,6 +11,8 @@
 #include "src/char.h"
 #include "src/compressor.h"
 
+struct HuffmanTestPeer;
+
 struct CharacterCode {
   uint32_t code;
   uint32_t length;
@@ -22,6 +24,9 @@ struct CharacterCode {
 class HuffmanTree {
   template <typename T>
   using OrChar = std::variant<T, Char>;
+
+  template <typename T, typename F>
+  static auto MapNode(const OrChar<T>& or_char, F&& f);
 
   template <typename T, typename F>
   static auto MapNode(OrChar<T>&& or_char, F&& f);
@@ -69,28 +74,41 @@ class HuffmanTree {
    public:
     DecoderState(const HuffmanTree& tree, BitStream::const_iterator begin,
                  BitStream::const_iterator end)
-        : tree_(tree), it_(begin), end_(end) {}
+        : tree_(tree),
+          it_(begin),
+          end_(end),
+          node_cache_(BuildNodeCache(tree)) {}
 
-    std::optional<Char> Next() {
-      if (it_ == end_) {
-        return std::nullopt;
-      }
-
-      const auto* n = &tree_.root_;
-      while (true) {
-        auto child = NodeChild(*n, *it_++);
-        if (const auto* c = std::get_if<Char>(&child)) {
-          return *c;
-        }
-
-        n = std::get<const Node*>(child);
-      }
-    }
+    std::optional<Char> Next();
 
    private:
+    friend HuffmanTree;
+    friend HuffmanTestPeer;
+
     const HuffmanTree& tree_;
     BitStream::const_iterator it_;
     BitStream::const_iterator end_;
+
+    static constexpr size_t kNodeCacheSize =
+        size_t{1} << std::numeric_limits<uint8_t>::digits;
+    struct NodeCacheEntry {
+      OrChar<const Node*> val;
+      // If `ptr` is a character, then this is the bit width of the encoding of
+      // that character. Otherwise, this must be `8`.
+      size_t prefix_length;
+    };
+    friend std::ostream& operator<<(std::ostream&, const NodeCacheEntry&);
+
+    using NodeCache = std::array<NodeCacheEntry, kNodeCacheSize>;
+    NodeCache node_cache_;
+
+    static void PopulateImpl(NodeCache& cache, const OrChar<NodePtr>& n,
+                             uint32_t key_prefix, uint32_t depth);
+
+    static void PopulateImpl(NodeCache& cache, const Node& n,
+                             uint32_t key_prefix, uint32_t depth);
+
+    static NodeCache BuildNodeCache(const HuffmanTree& tree);
   };
 
  public:
@@ -113,11 +131,6 @@ class HuffmanTree {
     return Iterator(Iterator::EndTag{});
   }
 
-  DecoderState Decode(BitStream::const_iterator begin,
-                      BitStream::const_iterator end) {
-    return DecoderState(*this, begin, end);
-  }
-
   std::string DecodeToString(BitStream::const_iterator begin,
                              BitStream::const_iterator end);
 
@@ -126,6 +139,11 @@ class HuffmanTree {
   friend std::ostream& operator<<(std::ostream& out, const HuffmanTree& tree);
 
  private:
+  friend HuffmanTestPeer;
+
+  friend std::ostream& operator<<(std::ostream&,
+                                  const DecoderState::NodeCacheEntry&);
+
   explicit HuffmanTree(Node root) : root_(std::move(root)) {}
 
   struct Impl;
