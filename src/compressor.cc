@@ -71,8 +71,8 @@ absl::Status Compressor::CompressFile(std::string_view input,
   return WriteToFile(*compressed_text, output);
 }
 
-absl::Status Compressor::DeompressFile(std::string_view input,
-                                       std::string_view output) {
+absl::Status Compressor::DecompressFile(std::string_view input,
+                                        std::string_view output) {
   ASSIGN_OR_RETURN(BitStream stream, ReadToBitStream(input));
   ASSIGN_OR_RETURN(std::string inflated, Decompress(stream));
   return WriteToFile(inflated, output);

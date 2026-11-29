@@ -13,7 +13,7 @@ class Compressor {
 
   absl::Status CompressFile(std::string_view input, std::string_view output);
 
-  absl::Status DeompressFile(std::string_view input, std::string_view output);
+  absl::Status DecompressFile(std::string_view input, std::string_view output);
 
  protected:
   virtual absl::StatusOr<std::unique_ptr<BitStream>> Compress(

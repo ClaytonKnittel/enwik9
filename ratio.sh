@@ -57,4 +57,4 @@ if ! cmp -s "$OUT" "$ENWIK9"; then
   exit 1
 fi
 
-echo "Success: '$OUT_FILE' matches '$EXPECTED_FILE'."
+echo "Success: '$OUT' matches '$ENWIK9'."

@@ -25,7 +25,7 @@ int main(int argc, char* argv[]) {
   if (mode == "--compress") {
     result = compressor.CompressFile(input, output.value_or("archive9.bhm"));
   } else if (mode == "--decompress") {
-    result = compressor.CompressFile(input, output.value_or("inflated.txt"));
+    result = compressor.DecompressFile(input, output.value_or("inflated.txt"));
   } else {
     return Usage(argv);
   }
