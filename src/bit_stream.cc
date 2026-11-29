@@ -30,14 +30,16 @@ BitStream BitStream::BuildFromIstream(std::istream& in) {
     len |= static_cast<uint64_t>(byte) << (8 * i);
   }
 
-  std::vector<uint64_t> buffer(Align(64).CeilDiv(len), 0);
+  std::vector<uint64_t> buffer(Align(64).CeilDiv(len) + 1, 0);
   ABSL_CHECK(
       in.read(reinterpret_cast<char*>(buffer.data()), Align(8).CeilDiv(len)));
   return BitStream(std::move(buffer), len);
 }
 
 BitStream::BitStream(std::vector<uint64_t> buffer, size_t pos)
-    : buffer_(std::move(buffer)), pos_(pos) {}
+    : buffer_(std::move(buffer)), pos_(pos) {
+  ABSL_DCHECK_EQ(buffer.size(), (pos / 64) + kSlopU64Count);
+}
 
 BitStream& operator<<(BitStream& stream, std::string_view text) {
   for (char c : text) {

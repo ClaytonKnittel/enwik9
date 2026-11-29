@@ -6,6 +6,8 @@
 #include <limits>
 #include <vector>
 
+#include "absl/log/absl_check.h"
+
 class BitStream {
   static constexpr size_t kBitWidth = std::numeric_limits<uint64_t>::digits;
 
@@ -15,10 +17,25 @@ class BitStream {
     using iterator_concept = std::forward_iterator_tag;
 
     BitIterator(const uint64_t* buffer, size_t pos)
-        : buffer_(buffer), pos_(pos) {}
+        : buffer_(buffer),
+          cached_bits_(CachedBitsAtPos(buffer, pos)),
+          pos_(pos) {
+      ConsistencyCheck();
+    }
 
     BitIterator& operator++() {
+      ConsistencyCheck();
+      cached_bits_ >>= 1;
       pos_++;
+      if (pos_ % kHalfCachedBits == 0) {
+        const auto* buf = reinterpret_cast<const char*>(buffer_);
+        uint32_t next_half;
+        std::memcpy(&next_half,
+                    &buf[(pos_ / kHalfCachedBits) * sizeof(next_half)],
+                    sizeof(next_half));
+        cached_bits_ |= static_cast<uint64_t>(next_half) << kHalfCachedBits;
+      }
+      ConsistencyCheck();
       return *this;
     }
     BitIterator operator++(int) {
@@ -28,9 +45,10 @@ class BitStream {
     }
 
     bool operator*() const {
-      size_t i = pos_ / kBitWidth;
-      size_t b = pos_ % kBitWidth;
-      return ((buffer_[i] >> b) & 0x1) != 0;
+      ConsistencyCheck();
+      ABSL_DCHECK_EQ(cached_bits_ & 0x1,
+                     (buffer_[pos_ / 64] >> (pos_ % 64)) & 0x1);
+      return (cached_bits_ & 0x1) != 0;
     }
 
     std::optional<uint8_t> Peek8(const BitIterator& end) const {
@@ -45,7 +63,21 @@ class BitStream {
     }
 
     void Advance(size_t bits) {
-      pos_ += bits;
+      ABSL_DCHECK_LE(bits, kHalfCachedBits);
+      cached_bits_ >>= bits;
+      size_t next_pos = pos_ + bits;
+      if ((next_pos ^ pos_) >= kHalfCachedBits) {
+        const auto* buf = reinterpret_cast<const char*>(buffer_);
+        uint32_t next_half;
+        std::memcpy(&next_half,
+                    &buf[(next_pos / kHalfCachedBits) * sizeof(next_half)],
+                    sizeof(next_half));
+        cached_bits_ |= static_cast<uint64_t>(next_half)
+                        << (kHalfCachedBits - next_pos % kHalfCachedBits);
+      }
+
+      pos_ = next_pos;
+      ConsistencyCheck();
     }
 
     friend bool operator==(const BitIterator& l, const BitIterator& r) {
@@ -63,10 +95,11 @@ class BitStream {
    private:
     template <typename T>
     T ReadImpl() {
-      T out = 0;
-      for (uint32_t i = 0; i < std::numeric_limits<T>::digits; ++i) {
-        out |= T{*(*this)++} << i;
-      }
+      static constexpr uint32_t kWidth = std::numeric_limits<T>::digits;
+      static_assert(kWidth <= kHalfCachedBits);
+      T out = static_cast<T>(cached_bits_);
+
+      Advance(kWidth);
       return out;
     }
 
@@ -79,7 +112,32 @@ class BitStream {
       return BitIterator(*this).ReadImpl<T>();
     }
 
+    static uint64_t CachedBitsAtPos(const uint64_t* buffer, size_t pos) {
+      const auto* buf = reinterpret_cast<const char*>(buffer);
+      size_t i = pos / kHalfCachedBits;
+      uint32_t mod = pos % kHalfCachedBits;
+
+      uint32_t lo;
+      uint32_t hi;
+      std::memcpy(&lo, &buf[i * sizeof(lo)], sizeof(lo));
+      std::memcpy(&hi, &buf[(i + 1) * sizeof(hi)], sizeof(hi));
+      uint64_t bits =
+          static_cast<uint64_t>(lo) + (static_cast<uint64_t>(hi) << 32);
+      bits >>= mod;
+      return bits;
+    }
+
+    void ConsistencyCheck() const {
+      uint64_t expected_bits = CachedBitsAtPos(buffer_, pos_);
+      ABSL_DCHECK_EQ(cached_bits_, expected_bits)
+          << std::hex << cached_bits_ << " vs. " << std::hex << expected_bits;
+    }
+
+    static constexpr uint32_t kHalfCachedBits =
+        std::numeric_limits<uint64_t>::digits / 2;
+
     const uint64_t* buffer_;
+    uint64_t cached_bits_;
     size_t pos_;
   };
 
@@ -87,7 +145,7 @@ class BitStream {
   using value_type = bool;
   using const_iterator = BitIterator;
 
-  BitStream() = default;
+  BitStream() : buffer_(kSlopU64Count) {}
 
   void Put(bool bit) {
     if (pos_ % kBitWidth == 0) {
@@ -122,6 +180,8 @@ class BitStream {
   [[nodiscard]] static BitStream BuildFromIstream(std::istream& in);
 
  private:
+  static constexpr size_t kSlopU64Count = 1;
+
   BitStream(std::vector<uint64_t> buffer, size_t pos);
 
   friend BitStream& operator<<(BitStream&, std::string_view);
