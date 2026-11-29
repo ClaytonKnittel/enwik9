@@ -1,6 +1,5 @@
 #pragma once
 
-#include <istream>
 #include <iterator>
 #include <memory>
 #include <variant>
@@ -166,4 +165,6 @@ class Huffman : public Compressor {
  protected:
   absl::StatusOr<std::unique_ptr<BitStream>> Compress(
       std::string input) override;
+
+  absl::StatusOr<std::string> Decompress(const BitStream& input) override;
 };

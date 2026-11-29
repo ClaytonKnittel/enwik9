@@ -4,6 +4,9 @@ build --repo_env=CC=clang
 build --features=layering_check
 build --cxxopt=-std=c++20
 
+build:release --compilation_mode=opt
+build:release --features=thin_lto
+
 build:minsize --compilation_mode=opt
 build:minsize --strip=always
 build:minsize --copt=-Oz

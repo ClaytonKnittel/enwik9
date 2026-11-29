@@ -21,9 +21,11 @@ int main(int argc, char* argv[]) {
       argc == 4 ? std::optional(argv[3]) : std::nullopt;
 
   absl::Status result;
+  Huffman compressor;
   if (mode == "--compress") {
-    Huffman compressor;
     result = compressor.CompressFile(input, output.value_or("archive9.bhm"));
+  } else if (mode == "--decompress") {
+    result = compressor.CompressFile(input, output.value_or("inflated.txt"));
   } else {
     return Usage(argv);
   }

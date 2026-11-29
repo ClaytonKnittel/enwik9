@@ -4,6 +4,10 @@
 #include <cstdint>
 #include <iostream>
 
+#include "absl/log/absl_check.h"
+
+#include "src/align.h"
+
 std::ostream& BitStream::WriteToOstream(std::ostream& out) const {
   // First write the length
   for (size_t i = 0; i < 8; ++i) {
@@ -13,8 +17,27 @@ std::ostream& BitStream::WriteToOstream(std::ostream& out) const {
 
   // Then write the whole stream byte-by-byte
   return out.write(reinterpret_cast<const char*>(buffer_.data()),
-                   (pos_ + 7) / 8);
+                   Align(8).CeilDiv(pos_));
 }
+
+BitStream BitStream::BuildFromIstream(std::istream& in) {
+  // First, read the length
+  uint64_t len = 0;
+  for (size_t i = 0; i < 8; ++i) {
+    char c;
+    ABSL_CHECK(in.get(c));
+    auto byte = static_cast<uint8_t>(c);
+    len |= static_cast<uint64_t>(byte) << (8 * i);
+  }
+
+  std::vector<uint64_t> buffer(Align(64).CeilDiv(len), 0);
+  ABSL_CHECK(
+      in.read(reinterpret_cast<char*>(buffer.data()), Align(8).CeilDiv(len)));
+  return BitStream(std::move(buffer), len);
+}
+
+BitStream::BitStream(std::vector<uint64_t> buffer, size_t pos)
+    : buffer_(std::move(buffer)), pos_(pos) {}
 
 BitStream& operator<<(BitStream& stream, std::string_view text) {
   for (char c : text) {

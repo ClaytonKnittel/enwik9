@@ -1,6 +1,5 @@
 #include "src/huffman.h"
 
-#include <istream>
 #include <memory>
 #include <sstream>
 #include <string_view>
@@ -291,4 +290,14 @@ absl::StatusOr<std::unique_ptr<BitStream>> Huffman::Compress(
   code.Encode(input, *stream);
 
   return stream;
+}
+
+absl::StatusOr<std::string> Huffman::Decompress(const BitStream& input) {
+  auto it = input.begin();
+
+  // First, parse the huffman tree from the file
+  auto tree = HuffmanTree::Parse(it);
+
+  // Then decode the text
+  return tree.DecodeToString(it, input.end());
 }

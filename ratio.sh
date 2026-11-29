@@ -7,17 +7,25 @@ OUT="data/inflated.txt"
 ENWIK9="data/enwik9"
 
 # Build the compression binary
-bazel build --config=minsize //src:main
+bazel build --config=release //src:main
+
+time_cmd() {
+  label="$1"
+  shift
+
+  start_ns=$(python3 -c 'import time; print(time.perf_counter_ns())')
+  $label "$@"
+  result=$?
+  end_ns=$(python3 -c 'import time; print(time.perf_counter_ns())')
+  elapsed=$(awk -v s="$start_ns" -v e="$end_ns" 'BEGIN { printf "%.4f", (e - s) / 1e9 }')
+  printf "%s time: %.4fs\n" "$label" "$elapsed"
+
+  return "$result"
+}
 
 # Run compression and decompression
-"$BIN" --compress "$ENWIK9" "$ARCHIVE"
-"$BIN" --decompress "$ARCHIVE" "$OUT"
-
-# Verify decompressed output matches expected output
-if ! cmp -s "$OUT" "$ENWIK9"; then
-  echo "Error: '$OUT' and '$ENWIK9' are not identical." >&2
-  exit 1
-fi
+echo "Compressing $ENWIK9 to $ARCHIVE"
+time_cmd "$BIN" --compress "$ENWIK9" "$ARCHIVE"
 
 file_size_bytes() {
   if stat -c %s "$1" >/dev/null 2>&1; then
@@ -34,8 +42,19 @@ denominator=$((2 * exe_size + archive_size))
 
 ratio=$(awk -v num="$enwik9_size" -v den="$denominator" 'BEGIN { printf "%.4f", num / den }')
 
-echo "Success: '$OUT_FILE' matches '$EXPECTED_FILE'."
 echo "enwik9 size:       $enwik9_size bytes"
 echo "executable size:   $exe_size bytes"
 echo "archive size:      $archive_size bytes"
 echo "Compression ratio: $ratio"
+
+echo ""
+echo "Inflating $ARCHIVE to $OUT"
+time_cmd "$BIN" --decompress "$ARCHIVE" "$OUT"
+
+# Verify decompressed output matches expected output
+if ! cmp -s "$OUT" "$ENWIK9"; then
+  echo "Error: '$OUT' and '$ENWIK9' are not identical." >&2
+  exit 1
+fi
+
+echo "Success: '$OUT_FILE' matches '$EXPECTED_FILE'."

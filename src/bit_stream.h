@@ -70,6 +70,8 @@ class BitStream {
   using value_type = bool;
   using const_iterator = BitIterator;
 
+  BitStream() = default;
+
   void Put(bool bit) {
     if (pos_ % kBitWidth == 0) {
       buffer_.push_back(static_cast<uint64_t>(bit));
@@ -100,7 +102,11 @@ class BitStream {
 
   [[nodiscard]] std::ostream& WriteToOstream(std::ostream& out) const;
 
+  [[nodiscard]] static BitStream BuildFromIstream(std::istream& in);
+
  private:
+  BitStream(std::vector<uint64_t> buffer, size_t pos);
+
   friend BitStream& operator<<(BitStream&, std::string_view);
 
   std::vector<uint64_t> buffer_;

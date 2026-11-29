@@ -7,11 +7,22 @@ cc_binary(
 )
 
 cc_library(
+    name = "align",
+    hdrs = ["align.h"],
+    deps = [
+        ":util",
+        "@abseil-cpp//absl/log:absl_check",
+        "@abseil-cpp//absl/numeric:bits",
+    ]
+)
+
+cc_library(
     name = "bit_stream",
     hdrs = ["bit_stream.h"],
     srcs = ["bit_stream.cc"],
     deps = [
-        "@abseil-cpp//absl/types:span",
+        ":align",
+        "@abseil-cpp//absl/log:absl_check",
     ]
 )
 
