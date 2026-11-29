@@ -50,23 +50,25 @@ void ExpectRoundTrip(std::string_view input) {
   auto tree = HuffmanTree::BuildFromCorpus(input);
   auto code = HuffmanCode::Build(tree);
 
-  BitStream stream;
-  code.Encode(input, stream);
+  BitOStream out;
+  code.Encode(input, out);
+  BitStream stream = std::move(out).Finalize();
   auto inflated = tree.DecodeToString(stream.begin(), stream.end());
 
   EXPECT_EQ(inflated, input);
 }
 
 void ExpectRoundTripWithHuffmanSerialization(std::string_view input) {
-  BitStream stream;
+  BitOStream out;
   {
     auto tree = HuffmanTree::BuildFromCorpus(input);
     auto code = HuffmanCode::Build(tree);
 
-    tree.Serialize(stream);
-    code.Encode(input, stream);
+    tree.Serialize(out);
+    code.Encode(input, out);
   }
 
+  BitStream stream = std::move(out).Finalize();
   {
     auto it = stream.begin();
     auto tree = HuffmanTree::Parse(it);
@@ -79,10 +81,11 @@ void ExpectRoundTripWithHuffmanSerialization(std::string_view input) {
 auto DecoderCacheFromInput(std::string_view input) {
   auto tree = HuffmanTree::BuildFromCorpus(input);
 
-  BitStream stream;
+  BitOStream out;
   auto code = HuffmanCode::Build(tree);
-  code.Encode(input, stream);
+  code.Encode(input, out);
 
+  BitStream stream = std::move(out).Finalize();
   auto decoder =
       HuffmanTestPeer::MakeDecoder(tree, stream.begin(), stream.end());
   return HuffmanTestPeer::DecoderCache(decoder);
@@ -183,9 +186,10 @@ TEST(HuffmanTest, EncodeCorpus) {
   auto tree = HuffmanTree::BuildFromCorpus(input);
   auto code = HuffmanCode::Build(tree);
 
-  BitStream compressed;
-  code.Encode(input, compressed);
+  BitOStream out;
+  code.Encode(input, out);
 
+  BitStream compressed = std::move(out).Finalize();
   static constexpr bool k0 = false;
   static constexpr bool k1 = true;
   EXPECT_THAT(compressed, ElementsAre(k0, k0, k0, k0, k0,  //
@@ -213,9 +217,10 @@ TEST(HuffmanTest, RoundTripWikiSample) {
 TEST(HuffmanTest, SerializeTree) {
   auto tree = HuffmanTree::BuildFromCorpus("aaaabbc");
 
-  BitStream stream;
-  tree.Serialize(stream);
+  BitOStream out;
+  tree.Serialize(out);
 
+  BitStream stream = std::move(out).Finalize();
   auto it = stream.begin();
   auto parsed_tree = HuffmanTree::Parse(it);
   EXPECT_EQ(it, stream.end());

@@ -17,7 +17,7 @@ struct CharacterCode {
   uint32_t code;
   uint32_t length;
 
-  friend BitStream& operator<<(BitStream&, const CharacterCode&);
+  friend BitOStream& operator<<(BitOStream&, const CharacterCode&);
   friend std::ostream& operator<<(std::ostream&, const CharacterCode&);
 };
 
@@ -134,7 +134,7 @@ class HuffmanTree {
   std::string DecodeToString(BitStream::const_iterator begin,
                              BitStream::const_iterator end);
 
-  void Serialize(BitStream&) const;
+  void Serialize(BitOStream&) const;
 
   friend std::ostream& operator<<(std::ostream& out, const HuffmanTree& tree);
 
@@ -170,7 +170,7 @@ class HuffmanCode {
     return map_.end();
   }
 
-  void Encode(std::string_view input, BitStream& stream) const;
+  void Encode(std::string_view input, BitOStream& stream) const;
 
  private:
   explicit HuffmanCode(absl::flat_hash_map<Char, CharacterCode>&& map)
@@ -181,7 +181,7 @@ class HuffmanCode {
 
 class Huffman : public Compressor {
  protected:
-  absl::StatusOr<std::unique_ptr<BitStream>> Compress(
+  absl::StatusOr<std::unique_ptr<BitOStream>> Compress(
       std::string input) override;
 
   absl::StatusOr<std::string> Decompress(const BitStream& input) override;

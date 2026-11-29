@@ -8,9 +8,13 @@
 
 #include "absl/log/absl_check.h"
 
-class BitStream {
+class BitStreamBase {
+ protected:
   static constexpr size_t kBitWidth = std::numeric_limits<uint64_t>::digits;
+  static constexpr size_t kSlopU64Count = 1;
+};
 
+class BitStream : BitStreamBase {
   class BitIterator {
    public:
     using value_type = bool;
@@ -142,7 +146,29 @@ class BitStream {
   using value_type = bool;
   using const_iterator = BitIterator;
 
-  BitStream() : buffer_(kSlopU64Count) {}
+  BitIterator begin() const {
+    return BitIterator(buffer_.data(), 0);
+  }
+  BitIterator end() const {
+    return BitIterator(buffer_.data(), len_);
+  }
+
+  [[nodiscard]] std::ostream& WriteToOstream(std::ostream& out) const;
+
+  [[nodiscard]] static BitStream BuildFromIstream(std::istream& in);
+
+ private:
+  friend class BitOStream;
+
+  BitStream(std::vector<uint64_t> buffer, size_t len);
+
+  std::vector<uint64_t> buffer_;
+  size_t len_;
+};
+
+class BitOStream : BitStreamBase {
+ public:
+  BitOStream() : buffer_(kSlopU64Count) {}
 
   void Put(bool bit) {
     buffer_[pos_ / kBitWidth] |= uint64_t{bit} << (pos_ % kBitWidth);
@@ -164,23 +190,12 @@ class BitStream {
     }
   }
 
-  BitIterator begin() const {
-    return BitIterator(buffer_.data(), 0);
+  BitStream Finalize() && {
+    return BitStream(std::move(buffer_), std::exchange(pos_, 0));
   }
-  BitIterator end() const {
-    return BitIterator(buffer_.data(), pos_);
-  }
-
-  [[nodiscard]] std::ostream& WriteToOstream(std::ostream& out) const;
-
-  [[nodiscard]] static BitStream BuildFromIstream(std::istream& in);
 
  private:
-  static constexpr size_t kSlopU64Count = 1;
-
-  BitStream(std::vector<uint64_t> buffer, size_t pos);
-
-  friend BitStream& operator<<(BitStream&, std::string_view);
+  friend BitOStream& operator<<(BitOStream&, std::string_view);
 
   std::vector<uint64_t> buffer_;
   size_t pos_ = 0;

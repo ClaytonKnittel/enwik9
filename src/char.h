@@ -73,7 +73,7 @@ class Char {
     return out << std::string_view(begin, begin + c.size());
   }
 
-  friend BitStream& operator<<(BitStream& out, const Char& c) {
+  friend BitOStream& operator<<(BitOStream& out, const Char& c) {
     uint32_t len = c.size();
     for (uint32_t i = 0; i < len; ++i) {
       out.Put(static_cast<uint8_t>(c.encoding_ >> (8 * i)));

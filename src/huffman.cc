@@ -25,7 +25,7 @@ absl::flat_hash_map<Char, size_t> CharFrequency(std::string_view stream) {
 
 }  // namespace
 
-BitStream& operator<<(BitStream& out, const CharacterCode& code) {
+BitOStream& operator<<(BitOStream& out, const CharacterCode& code) {
   for (uint32_t i = 0; i < code.length; ++i) {
     out.Put(((code.code >> i) & 0x1) != 0);
   }
@@ -144,7 +144,7 @@ struct HuffmanTree::Impl {
   static constexpr bool kChild = false;
   static constexpr bool kLeaf = true;
 
-  static void SerializeArm(const OrChar<NodePtr>& arm, BitStream& stream) {
+  static void SerializeArm(const OrChar<NodePtr>& arm, BitOStream& stream) {
     std::visit(absl::Overload{[&stream](Char c) {
                                 stream.Put(kLeaf);
                                 stream << c;
@@ -156,7 +156,7 @@ struct HuffmanTree::Impl {
                arm);
   }
 
-  static void SerializeNode(const Node& node, BitStream& stream) {
+  static void SerializeNode(const Node& node, BitOStream& stream) {
     SerializeArm(node.zero, stream);
     SerializeArm(node.one, stream);
   }
@@ -341,7 +341,7 @@ std::string HuffmanTree::DecodeToString(BitStream::const_iterator begin,
   return out.str();
 }
 
-void HuffmanTree::Serialize(BitStream& stream) const {
+void HuffmanTree::Serialize(BitOStream& stream) const {
   Impl::SerializeNode(root_, stream);
 }
 
@@ -363,18 +363,18 @@ HuffmanCode HuffmanCode::Build(const HuffmanTree& tree) {
   return HuffmanCode(std::move(char_map));
 }
 
-void HuffmanCode::Encode(std::string_view input, BitStream& stream) const {
+void HuffmanCode::Encode(std::string_view input, BitOStream& stream) const {
   for (Char c : Char::ParseString(input)) {
     stream << code(c);
   }
 }
 
-absl::StatusOr<std::unique_ptr<BitStream>> Huffman::Compress(
+absl::StatusOr<std::unique_ptr<BitOStream>> Huffman::Compress(
     std::string input) {
   auto tree = HuffmanTree::BuildFromCorpus(input);
 
   // First, serialize the huffman tree
-  auto stream = std::make_unique<BitStream>();
+  auto stream = std::make_unique<BitOStream>();
   tree.Serialize(*stream);
 
   // Then, encode the input text.

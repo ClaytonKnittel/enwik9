@@ -16,7 +16,7 @@ class Compressor {
   absl::Status DecompressFile(std::string_view input, std::string_view output);
 
  protected:
-  virtual absl::StatusOr<std::unique_ptr<BitStream>> Compress(
+  virtual absl::StatusOr<std::unique_ptr<BitOStream>> Compress(
       std::string input) = 0;
 
   virtual absl::StatusOr<std::string> Decompress(const BitStream&) = 0;
