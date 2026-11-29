@@ -26,6 +26,17 @@ cc_library(
     ]
 )
 
+cc_test(
+    name = "bit_stream_test",
+    srcs = ["bit_stream_test.cc"],
+    deps = [
+        ":bit_stream",
+        "@abseil-cpp//absl/strings",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ]
+)
+
 cc_library(
     name = "compressor",
     hdrs = ["compressor.h"],

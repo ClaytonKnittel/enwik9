@@ -179,9 +179,7 @@ class BitOStream : BitStreamBase {
     }
   }
 
-  BitStream Finalize() && {
-    return BitStream(std::move(buffer_), std::exchange(pos_, 0));
-  }
+  BitStream Finalize() &&;
 
  private:
   friend BitOStream& operator<<(BitOStream&, std::string_view);

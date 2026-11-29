@@ -36,6 +36,10 @@ BitStream BitStream::BuildFromIstream(std::istream& in) {
   return BitStream(std::move(buffer), len);
 }
 
+BitStream BitOStream::Finalize() && {
+  return BitStream(std::move(buffer_), std::exchange(pos_, 0));
+}
+
 BitStream::BitStream(std::vector<uint32_t> buffer, size_t len)
     : buffer_(std::move(buffer)), len_(len) {
   ABSL_DCHECK_EQ(buffer_.size(), Align(32).CeilDiv(len) + kSlopU32Count)
