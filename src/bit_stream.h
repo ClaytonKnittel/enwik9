@@ -10,8 +10,8 @@
 
 class BitStreamBase {
  protected:
-  static constexpr size_t kBitWidth = std::numeric_limits<uint64_t>::digits;
-  static constexpr size_t kSlopU64Count = 1;
+  static constexpr size_t kBitWidth = std::numeric_limits<uint32_t>::digits;
+  static constexpr size_t kSlopU32Count = 2;
 };
 
 class BitStream : BitStreamBase {
@@ -20,7 +20,7 @@ class BitStream : BitStreamBase {
     using value_type = bool;
     using iterator_concept = std::forward_iterator_tag;
 
-    BitIterator(const uint64_t* buffer, size_t pos)
+    BitIterator(const uint32_t* buffer, size_t pos)
         : buffer_(buffer),
           cached_bits_(CachedBitsAtPos(buffer, pos)),
           pos_(pos) {
@@ -30,13 +30,9 @@ class BitStream : BitStreamBase {
     BitIterator& operator++() {
       cached_bits_ >>= 1;
       pos_++;
-      if (pos_ % kHalfCachedBits == 0) {
-        const auto* buf = reinterpret_cast<const char*>(buffer_);
-        uint32_t next_half;
-        std::memcpy(&next_half,
-                    &buf[(pos_ / kHalfCachedBits + 1) * sizeof(next_half)],
-                    sizeof(next_half));
-        cached_bits_ |= static_cast<uint64_t>(next_half) << kHalfCachedBits;
+      if (pos_ % kBitWidth == 0) {
+        uint32_t next_half = buffer_[pos_ / kBitWidth + 1];
+        cached_bits_ |= static_cast<uint64_t>(next_half) << kBitWidth;
       }
       ConsistencyCheck();
       return *this;
@@ -50,7 +46,7 @@ class BitStream : BitStreamBase {
     bool operator*() const {
       ConsistencyCheck();
       ABSL_DCHECK_EQ(cached_bits_ & 0x1,
-                     (buffer_[pos_ / 64] >> (pos_ % 64)) & 0x1);
+                     (buffer_[pos_ / 32] >> (pos_ % 32)) & 0x1);
       return (cached_bits_ & 0x1) != 0;
     }
 
@@ -66,17 +62,13 @@ class BitStream : BitStreamBase {
     }
 
     void Advance(size_t bits) {
-      ABSL_DCHECK_LE(bits, kHalfCachedBits);
+      ABSL_DCHECK_LE(bits, kBitWidth);
       cached_bits_ >>= bits;
       size_t next_pos = pos_ + bits;
-      if ((next_pos ^ pos_) >= kHalfCachedBits) {
-        const auto* buf = reinterpret_cast<const char*>(buffer_);
-        uint32_t next_half;
-        std::memcpy(&next_half,
-                    &buf[(next_pos / kHalfCachedBits + 1) * sizeof(next_half)],
-                    sizeof(next_half));
+      if ((next_pos ^ pos_) >= kBitWidth) {
+        uint32_t next_half = buffer_[next_pos / kBitWidth + 1];
         cached_bits_ |= static_cast<uint64_t>(next_half)
-                        << (kHalfCachedBits - next_pos % kHalfCachedBits);
+                        << (kBitWidth - next_pos % kBitWidth);
       }
 
       pos_ = next_pos;
@@ -99,7 +91,7 @@ class BitStream : BitStreamBase {
     template <typename T>
     T ReadImpl() {
       static constexpr uint32_t kWidth = std::numeric_limits<T>::digits;
-      static_assert(kWidth <= kHalfCachedBits);
+      static_assert(kWidth <= kBitWidth);
       T out = static_cast<T>(cached_bits_);
 
       Advance(kWidth);
@@ -115,15 +107,12 @@ class BitStream : BitStreamBase {
       return BitIterator(*this).ReadImpl<T>();
     }
 
-    static uint64_t CachedBitsAtPos(const uint64_t* buffer, size_t pos) {
-      const auto* buf = reinterpret_cast<const char*>(buffer);
-      size_t i = pos / kHalfCachedBits;
-      uint32_t mod = pos % kHalfCachedBits;
+    static uint64_t CachedBitsAtPos(const uint32_t* buffer, size_t pos) {
+      size_t i = pos / kBitWidth;
+      uint32_t mod = pos % kBitWidth;
 
-      uint32_t lo;
-      uint32_t hi;
-      std::memcpy(&lo, &buf[i * sizeof(lo)], sizeof(lo));
-      std::memcpy(&hi, &buf[(i + 1) * sizeof(hi)], sizeof(hi));
+      uint32_t lo = buffer[i];
+      uint32_t hi = buffer[i + 1];
       uint64_t bits =
           static_cast<uint64_t>(lo) + (static_cast<uint64_t>(hi) << 32);
       bits >>= mod;
@@ -134,10 +123,10 @@ class BitStream : BitStreamBase {
       ABSL_DCHECK_EQ(cached_bits_, CachedBitsAtPos(buffer_, pos_));
     }
 
-    static constexpr uint32_t kHalfCachedBits =
+    static constexpr uint32_t kBitWidth =
         std::numeric_limits<uint64_t>::digits / 2;
 
-    const uint64_t* buffer_;
+    const uint32_t* buffer_;
     uint64_t cached_bits_;
     size_t pos_;
   };
@@ -160,18 +149,18 @@ class BitStream : BitStreamBase {
  private:
   friend class BitOStream;
 
-  BitStream(std::vector<uint64_t> buffer, size_t len);
+  BitStream(std::vector<uint32_t> buffer, size_t len);
 
-  std::vector<uint64_t> buffer_;
+  std::vector<uint32_t> buffer_;
   size_t len_;
 };
 
 class BitOStream : BitStreamBase {
  public:
-  BitOStream() : buffer_(kSlopU64Count) {}
+  BitOStream() : buffer_(kSlopU32Count) {}
 
   void Put(bool bit) {
-    buffer_[pos_ / kBitWidth] |= uint64_t{bit} << (pos_ % kBitWidth);
+    buffer_[pos_ / kBitWidth] |= uint32_t{bit} << (pos_ % kBitWidth);
     if (pos_ % kBitWidth == 0) {
       buffer_.push_back(0);
     }
@@ -197,6 +186,6 @@ class BitOStream : BitStreamBase {
  private:
   friend BitOStream& operator<<(BitOStream&, std::string_view);
 
-  std::vector<uint64_t> buffer_;
+  std::vector<uint32_t> buffer_;
   size_t pos_ = 0;
 };
