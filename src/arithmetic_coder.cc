@@ -42,6 +42,12 @@ BitStream ArithmeticCoder::Encode(std::string input) {
     }
   }
 
+  const bool high = hi >= 3 * Fixed32::quarter();
+  stream.Put(high);
+  for (size_t i = 0; i < middle_zoom_depth + 1; ++i) {
+    stream.Put(!high);
+  }
+
   return std::move(stream).Finalize();
 }
 

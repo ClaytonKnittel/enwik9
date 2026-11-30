@@ -45,6 +45,11 @@ class Fixed32 {
     return Fixed32(EncodedTag{}, encoding);
   }
 
+  friend constexpr Fixed32& operator+=(Fixed32& lhs, const Fixed32& rhs) {
+    lhs = lhs + rhs;
+    return lhs;
+  }
+
   friend constexpr Fixed32 operator-(const Fixed32& lhs, const Fixed32& rhs) {
     ABSL_DCHECK_GE(lhs, rhs);
     return Fixed32(EncodedTag{}, lhs.encoding_ - rhs.encoding_);
@@ -72,6 +77,11 @@ class Fixed32 {
     // Check that division will not truncate to 0.
     ABSL_DCHECK_GE(lhs.encoding_, divisor);
     return Fixed32(EncodedTag{}, lhs.encoding_ / divisor);
+  }
+
+  friend constexpr Fixed32& operator/=(Fixed32& lhs, uint32_t n) {
+    lhs = lhs / n;
+    return lhs;
   }
 
   friend std::ostream& operator<<(std::ostream& out, const Fixed32& n) {
