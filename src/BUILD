@@ -17,6 +17,33 @@ cc_library(
 )
 
 cc_library(
+    name = "arithmetic_coder",
+    hdrs = ["arithmetic_coder.h"],
+    srcs = ["arithmetic_coder.cc"],
+    deps = [
+        ":bit_stream",
+        ":char",
+        ":fixed32",
+        ":prediction_model",
+    ]
+)
+
+cc_test(
+    name = "arithmetic_coder_test",
+    srcs = ["arithmetic_coder_test.cc"],
+    deps = [
+        ":arithmetic_coder",
+        ":bit_stream",
+        ":char",
+        ":fixed32",
+        ":prediction_model",
+        ":test_util",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ]
+)
+
+cc_library(
     name = "bit_stream",
     hdrs = ["bit_stream.h"],
     srcs = ["bit_stream.cc"],
@@ -90,8 +117,27 @@ cc_test(
     deps = [
         ":bit_stream",
         ":huffman",
+        ":test_util",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+    ]
+)
+
+cc_library(
+    name = "prediction_model",
+    hdrs = ["prediction_model.h"],
+    deps = [
+        ":char",
+    ]
+)
+
+cc_library(
+    name = "test_util",
+    hdrs = ["test_util.h"],
+    testonly = 1,
+    deps = [
+        ":bit_stream",
+        "@googletest//:gtest",
     ]
 )
 

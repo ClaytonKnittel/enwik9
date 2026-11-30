@@ -32,7 +32,7 @@ class Char {
     return Char(0);
   }
 
-  static Char ascii(char c) {
+  static constexpr Char ascii(char c) {
     ABSL_DCHECK_LE(c, kMaxAscii);
     return Char(c);
   }
@@ -81,7 +81,7 @@ class Char {
     return out;
   }
 
-  explicit Char(uint32_t encoding) : encoding_(encoding) {}
+  explicit constexpr Char(uint32_t encoding) : encoding_(encoding) {}
 
   uint32_t encoding_;
 };

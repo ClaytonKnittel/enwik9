@@ -6,8 +6,8 @@
 #include "gtest/gtest.h"
 
 #include "src/bit_stream.h"
+#include "src/test_util.h"
 
-using ::testing::ElementsAre;
 using ::testing::ElementsAreArray;
 using ::testing::UnorderedElementsAre;
 
@@ -190,11 +190,7 @@ TEST(HuffmanTest, EncodeCorpus) {
   code.Encode(input, out);
 
   BitStream compressed = std::move(out).Finalize();
-  static constexpr bool k0 = false;
-  static constexpr bool k1 = true;
-  EXPECT_THAT(compressed, ElementsAre(k0, k0, k0, k0, k0,  //
-                                      k1, k1, k1, k1, k1,  //
-                                      k0, k0, k0, k0, k0));
+  ExpectBitStreamIs(compressed, "000001111100000");
 }
 
 TEST(HuffmanTest, RoundTripSimple) {
