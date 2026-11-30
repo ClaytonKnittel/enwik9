@@ -51,6 +51,11 @@ class Fixed32 {
     return Fixed32(lhs.encoding_ - rhs.encoding_);
   }
 
+  friend constexpr Fixed32 operator*(const Fixed32& lhs, const Fixed32& rhs) {
+    uint64_t product = static_cast<uint64_t>(lhs.encoding_) * rhs.encoding_;
+    return Fixed32(static_cast<uint32_t>(product >> 32));
+  }
+
   friend constexpr Fixed32 operator*(const Fixed32& lhs, uint32_t n) {
     ABSL_DCHECK_LE(static_cast<uint64_t>(lhs.encoding_) * n,
                    std::numeric_limits<uint32_t>::max());

@@ -31,6 +31,10 @@ TEST(Fixed32, TestInequality) {
 TEST(Fixed32, Arithmetic) {
   EXPECT_EQ(kQuarter + kQuarter, kHalf);
   EXPECT_EQ(kQuarter + kHalf, 3 * kQuarter);
+
+  EXPECT_EQ(kHalf * kZero, kZero);
+  EXPECT_EQ(kHalf * kHalf, kQuarter);
+  EXPECT_EQ(2 * (kHalf * kQuarter), kQuarter);
 }
 
 }  // namespace
