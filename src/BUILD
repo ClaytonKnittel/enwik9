@@ -52,6 +52,24 @@ cc_library(
 )
 
 cc_library(
+    name = "fixed32",
+    hdrs = ["fixed32.h"],
+    deps = [
+        "@abseil-cpp//absl/log:absl_check",
+    ]
+)
+
+cc_test(
+    name = "fixed32_test",
+    srcs = ["fixed32_test.cc"],
+    deps = [
+        ":fixed32",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ]
+)
+
+cc_library(
     name = "huffman",
     hdrs = ["huffman.h"],
     srcs = ["huffman.cc"],
