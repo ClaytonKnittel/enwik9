@@ -8,6 +8,7 @@
 
 #include "src/bit_stream.h"
 #include "src/char.h"
+#include "src/distribution.h"
 #include "src/fixed32.h"
 #include "src/prediction_model.h"
 #include "src/test_util.h"
@@ -16,41 +17,38 @@ namespace {
 
 class UniformABC : public PredictionModel {
  public:
-  static constexpr Fixed32 kP = Fixed32::half() / 3 * 2;
+  Distribution PredictNext() const override {
+    static constexpr Fixed32 kP = Fixed32::half() / 3 * 2;
 
-  static constexpr Char kChars[3] = {Char::ascii('a'), Char::ascii('b'),
-                                     Char::ascii('c')};
-  static constexpr Fixed32 kPs[3] = {kP, (1 - kP) / 2, (1 - kP - (1 - kP) / 2)};
-  static constexpr Fixed32 kCs[4] = {0, kPs[0], kPs[0] + kPs[1], 1};
-
-  DistributionSample PredictLikelihood(Char c) override {
-    size_t i = std::find(kChars, kChars + 3, c) - kChars;
-    return DistributionSample{.c = kCs[i], .p = kPs[i]};
-  }
-
-  std::pair<Char, DistributionSample> PredictionOfSample(
-      Fixed32 reading) override {
-    size_t i = std::lower_bound(kCs, kCs + 4, reading) - &kCs[1];
-    return {kChars[i], DistributionSample{.c = kCs[i], .p = kPs[i]}};
+    return Distribution({
+        {Char::ascii('a'), kP},
+        {Char::ascii('b'), (1 - kP) / 2},
+        {Char::ascii('c'), (1 - kP - (1 - kP) / 2)},
+    });
   }
 };
 
-DistributionSample ApproximateFinalRange(PredictionModel& model,
-                                         std::string_view input) {
+struct Range {
+  Fixed32 min;
+  Fixed32 max;
+};
+
+Range ApproximateFinalRange(PredictionModel& model, std::string_view input) {
   Fixed32 lo = 0;
   Fixed32 hi = 1;
 
   for (auto c : Char::ParseString(input)) {
-    auto sample = model.PredictLikelihood(c);
+    auto distr = model.PredictNext();
+    auto sample = distr.prediction(c);
     auto w = hi - lo;
     hi = lo + w * (sample.c + sample.p);
     lo = lo + w * sample.c;
   }
 
-  return {.c = lo, .p = hi - lo};
+  return {.min = lo, .max = hi};
 }
 
-DistributionSample RangeForEncoding(const BitStream& stream) {
+Range RangeForEncoding(const BitStream& stream) {
   Fixed32 total = 0;
   Fixed32 f = 1;
 
@@ -59,7 +57,7 @@ DistributionSample RangeForEncoding(const BitStream& stream) {
     total += static_cast<uint32_t>(b) * f;
   }
 
-  return {.c = total, .p = f};
+  return {.min = total, .max = total + f};
 }
 
 template <typename Model>
@@ -72,9 +70,8 @@ void ExpectRangeCoversEncoding(std::string_view input) {
   auto encoding_range = RangeForEncoding(stream);
 
   static constexpr Fixed32 kTolerance = Fixed32(1) / (1u << 24);
-  EXPECT_GE(encoding_range.c + kTolerance, input_range.c);
-  EXPECT_LE(encoding_range.c + encoding_range.p - kTolerance,
-            input_range.c + input_range.p);
+  EXPECT_GE(encoding_range.min + kTolerance, input_range.min);
+  EXPECT_LE(encoding_range.max - kTolerance, input_range.max);
 }
 
 std::string RandomInput(std::mt19937& rng) {

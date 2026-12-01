@@ -2,15 +2,41 @@
 
 #include "src/bit_stream.h"
 #include "src/char.h"
+#include "src/distribution.h"
 #include "src/fixed32.h"
 #include "src/prediction_model.h"
+
+namespace {
+
+class Z {
+ public:
+  explicit Z(const BitStream& stream)
+      : it_(stream.begin()), end_(stream.end()), z_(0) {
+    Fixed32 to_add = 1;
+    for (uint32_t i = 0; i < Fixed32::kPrecision && it_ != end_; ++i, ++it_) {
+      to_add /= 2;
+      z_ += static_cast<uint32_t>(*it_) * to_add;
+    }
+  }
+
+  Fixed32 operator*() const {
+    return z_;
+  }
+
+ private:
+  BitStream::const_iterator it_;
+  BitStream::const_iterator end_;
+  Fixed32 z_;
+};
+
+}  // namespace
 
 ArithmeticCoder::ArithmeticCoder(std::unique_ptr<PredictionModel> model)
     : model_(std::move(model)) {}
 
 BitStream ArithmeticCoder::Encode(std::string input) {
-  auto lo = Fixed32::zero();
-  auto hi = Fixed32::one();
+  Fixed32 lo = 0;
+  Fixed32 hi = 1;
 
   auto chars = Char::ParseString(std::move(input));
 
@@ -18,7 +44,9 @@ BitStream ArithmeticCoder::Encode(std::string input) {
 
   size_t middle_zoom_depth = 0;
   for (auto c : chars) {
-    DistributionSample prediction = model_->PredictLikelihood(c);
+    Distribution distribution = model_->PredictNext();
+    auto prediction = distribution.prediction(c);
+
     auto w = hi - lo;
     hi = lo + w * (prediction.c + prediction.p);
     lo = lo + w * prediction.c;
@@ -51,4 +79,18 @@ BitStream ArithmeticCoder::Encode(std::string input) {
   return std::move(stream).Finalize();
 }
 
-std::string ArithmeticCoder::Decode(const BitStream& stream) {}
+std::string ArithmeticCoder::Decode(const BitStream& stream) {
+  // Z z(stream);
+  // std::ostringstream out;
+
+  // Fixed32 lo = 0;
+  // Fixed32 hi = 1;
+  // while (true) {
+  //   auto [c, distr] = model_->PredictionOfSample(*z);
+  //   out << c;
+
+  //   auto w = hi - lo;
+  //   hi = lo + w * (distr.c + distr.p);
+  //   lo = lo + w * distr.c;
+  // }
+}

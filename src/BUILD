@@ -79,6 +79,18 @@ cc_library(
 )
 
 cc_library(
+    name = "distribution",
+    hdrs = ["distribution"],
+    deps = [
+        ":char",
+        ":fixed32",
+        "@abseil-cpp//absl/algorithm:container",
+        "@abseil-cpp//absl/container:btree_set",
+        "@abseil-cpp//absl/types:span",
+    ]
+)
+
+cc_library(
     name = "fixed32",
     hdrs = ["fixed32.h"],
     deps = [
@@ -128,6 +140,7 @@ cc_library(
     hdrs = ["prediction_model.h"],
     deps = [
         ":char",
+        ":distribution",
     ]
 )
 

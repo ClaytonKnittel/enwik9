@@ -7,9 +7,9 @@
 
 // A fixed-point fractional number ranging from [0, 1)
 class Fixed32 {
+ public:
   static constexpr uint32_t kPrecision = 31;
 
- public:
   // NOLINTNEXTLINE(google-explicit-constructor)
   consteval Fixed32(uint32_t v) : Fixed32(v * one()) {}
 
