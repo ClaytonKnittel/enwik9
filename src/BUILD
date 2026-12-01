@@ -80,12 +80,12 @@ cc_library(
 
 cc_library(
     name = "distribution",
-    hdrs = ["distribution"],
+    hdrs = ["distribution.h"],
     deps = [
         ":char",
         ":fixed32",
         "@abseil-cpp//absl/algorithm:container",
-        "@abseil-cpp//absl/container:btree_set",
+        "@abseil-cpp//absl/container:btree",
         "@abseil-cpp//absl/types:span",
     ]
 )
