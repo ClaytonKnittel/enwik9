@@ -55,12 +55,12 @@ std::optional<Args> Parse(int argc, char* argv[]) {
 
   // NOLINTBEGIN(modernize-use-designated-initializers)
   constexpr option kLongOptions[] = {
-      {.name = "compress", no_argument, nullptr, .val = kCompress},
-      {.name = "decompress", no_argument, nullptr, .val = kDecompress},
-      {.name = "input", required_argument, nullptr, .val = kInput},
-      {.name = "output", required_argument, nullptr, .val = kOutput},
-      {.name = "algorithm", required_argument, nullptr, .val = kAlgorithm},
-      {.name = nullptr, .has_arg = 0, .flag = nullptr, .val = 0}};
+      {"compress", no_argument, nullptr, kCompress},
+      {"decompress", no_argument, nullptr, kDecompress},
+      {"input", required_argument, nullptr, kInput},
+      {"output", required_argument, nullptr, kOutput},
+      {"algorithm", required_argument, nullptr, kAlgorithm},
+      {nullptr, 0, nullptr, 0}};
   // NOLINTEND(modernize-use-designated-initializers)
 
   Args args;
