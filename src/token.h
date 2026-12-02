@@ -1,6 +1,7 @@
 #pragma once
 
 #include <compare>
+#include <cstddef>
 #include <iterator>
 #include <limits>
 #include <ostream>
@@ -110,7 +111,8 @@ class TokenMap<T>::Iterator {
 
  public:
   using value_type = std::pair<Token, U&>;
-  using iterator_concept = std::forward_iterator_tag;
+  using iterator_concept = std::random_access_iterator_tag;
+  using difference_type = ptrdiff_t;
 
   Iterator(U* array, size_t i) : array_(array), i_(i) {}
 
@@ -124,12 +126,49 @@ class TokenMap<T>::Iterator {
     return tmp;
   }
 
+  Iterator& operator--() {
+    --i_;
+    return *this;
+  }
+  Iterator operator--(int) {
+    Iterator tmp = *this;
+    --(*this);
+    return tmp;
+  }
+
+  friend Iterator operator+(const Iterator& it, difference_type n) {
+    return Iterator(it.array_, it.i_ + n);
+  }
+  friend Iterator operator+(difference_type n, const Iterator& it) {
+    return it + n;
+  }
+  Iterator& operator+=(difference_type n) {
+    i_ += n;
+    return *this;
+  }
+
+  friend Iterator operator-(const Iterator& it, difference_type n) {
+    return Iterator(it.array_, it.i_ - n);
+  }
+  Iterator& operator-=(difference_type n) {
+    i_ -= n;
+    return *this;
+  }
+
+  friend difference_type operator-(const Iterator& lhs, const Iterator& rhs) {
+    return lhs.i_ - rhs.i_;
+  }
+
   value_type operator*() const {
     return {Token::FromOrdinal(i_), array_[i_]};
   }
 
   ArrowProxy operator->() const {
     return {**this};
+  }
+
+  value_type operator[](difference_type i) const {
+    return *(*this + i);
   }
 
   friend bool operator==(const Iterator& lhs, const Iterator& rhs) {

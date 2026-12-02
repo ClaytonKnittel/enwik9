@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <iterator>
 
 #include "absl/algorithm/container.h"
@@ -67,7 +68,8 @@ class Distribution::Iterator {
 
  public:
   using value_type = Sample;
-  using iterator_concept = std::forward_iterator_tag;
+  using iterator_concept = std::bidirectional_iterator_tag;
+  using difference_type = ptrdiff_t;
 
   struct BeginTag {};
   Iterator(BeginTag, InternalIt it) : it_(it), c_(0) {}
@@ -83,6 +85,17 @@ class Distribution::Iterator {
   Iterator operator++(int) {
     Iterator tmp = *this;
     ++(*this);
+    return tmp;
+  }
+
+  Iterator& operator--() {
+    --it_;
+    c_ -= it_->second;
+    return *this;
+  }
+  Iterator operator--(int) {
+    Iterator tmp = *this;
+    --(*this);
     return tmp;
   }
 
