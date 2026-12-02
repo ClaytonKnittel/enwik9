@@ -11,6 +11,8 @@ bazel build --config=release //src:main
 
 if [ "$#" -eq 1 ] && [ "$1" = "--short" ]; then
   ENWIK9="data/enwik9-short"
+elif [ "$#" -eq 1 ] && [ "$1" = "--medium" ]; then
+  ENWIK9="data/enwik9-medium"
 elif [ "$#" -eq 2 ] && [ "$1" = "--input" ]; then
   ENWIK9="$2"
 elif [ "$#" -ne 0 ]; then
