@@ -24,7 +24,6 @@ build:macos --linkopt=-Wl,-dead_strip
 
 build:asan --strip=never
 build:asan --copt=-fsanitize=address
-build:asan --copt=-DADDRESS_SANITIZER
 build:asan --copt=-O1
 build:asan --copt=-g
 build:asan --copt=-fno-omit-frame-pointer
