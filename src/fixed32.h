@@ -45,8 +45,6 @@ class Fixed32 {
     return Fixed32(EncodedTag{}, 1);
   }
 
-  Fixed32 LeftShiftOne() const;
-
  private:
   struct EncodedTag {};
   constexpr explicit Fixed32(EncodedTag, uint32_t encoding)
@@ -100,10 +98,6 @@ class Fixed32 {
     return lhs;
   }
 
-  friend constexpr Fixed32 operator|(const Fixed32& lhs, const Fixed32& rhs) {
-    return Fixed32(EncodedTag{}, lhs.encoding_ | rhs.encoding_);
-  }
-
   friend std::ostream& operator<<(std::ostream& out, const Fixed32& n) {
     double d =
         static_cast<double>(n.encoding_) / static_cast<double>(one().encoding_);
@@ -112,9 +106,3 @@ class Fixed32 {
 
   uint32_t encoding_;
 };
-
-inline Fixed32 Fixed32::LeftShiftOne() const {
-  ABSL_DCHECK_NE(*this, Fixed32::one());
-  constexpr uint32_t kPrecisionMask = (1u << kPrecision) - 1;
-  return Fixed32(EncodedTag{}, (encoding_ << 1) & kPrecisionMask);
-}

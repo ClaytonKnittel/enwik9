@@ -34,19 +34,23 @@ class Z {
   }
 
   void Zoom(ZoomDir zoom_dir) {
+    Fixed32 offset;
     switch (zoom_dir) {
       case ZoomDir::kCenter:
-        z_ = 2 * (z_ - Fixed32::quarter());
+        offset = Fixed32::quarter();
         break;
       case ZoomDir::kLeft:
-      case ZoomDir::kRight: {
-        Fixed32 epsilon =
-            it_ != end_ ? static_cast<uint32_t>(*it_++) * Fixed32::epsilon()
-                        : 0;
-        z_ = z_.LeftShiftOne() | epsilon;
+        offset = 0;
         break;
-      }
+      case ZoomDir::kRight:
+        offset = Fixed32::half();
+        break;
     }
+    z_ = 2 * (z_ - offset);
+
+    Fixed32 epsilon =
+        it_ != end_ ? static_cast<uint32_t>(*it_++) * Fixed32::epsilon() : 0;
+    z_ += epsilon;
   }
 
  private:
