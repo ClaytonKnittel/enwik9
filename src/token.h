@@ -3,6 +3,7 @@
 #include <compare>
 #include <iterator>
 #include <limits>
+#include <ostream>
 #include <string_view>
 #include <vector>
 
@@ -15,9 +16,18 @@ class Token {
     return Token(static_cast<uint8_t>(c));
   }
 
+  // A token signifying the end of input.
+  static Token end() {
+    return Token('\0');
+  }
+
   static std::vector<Token> Tokenize(std::string_view input);
 
   friend std::strong_ordering operator<=>(const Token&, const Token&) = default;
+
+  friend std::ostream& operator<<(std::ostream& out, const Token& t) {
+    return out << static_cast<char>(t.encoding_);
+  }
 
  private:
   static constexpr size_t kNumTokens =

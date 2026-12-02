@@ -15,7 +15,7 @@
 
 namespace {
 
-class UniformABC : public PredictionModel {
+class UniformAB : public PredictionModel {
  public:
   Distribution PredictNext() const override {
     static constexpr Fixed32 kP = Fixed32::half() / 3 * 2;
@@ -23,7 +23,7 @@ class UniformABC : public PredictionModel {
     return Distribution({
         {Token::Ascii('a'), kP},
         {Token::Ascii('b'), (1 - kP) / 2},
-        {Token::Ascii('c'), (1 - kP - (1 - kP) / 2)},
+        {Token::end(), (1 - kP - (1 - kP) / 2)},
     });
   }
 };
@@ -78,7 +78,7 @@ std::string RandomInput(std::mt19937& rng) {
   std::uniform_int_distribution<> distr(1, 16);
   size_t len = distr(rng);
 
-  std::uniform_int_distribution<> char_distr(0, 2);
+  std::uniform_int_distribution<> char_distr(0, 1);
   std::string s;
   s.reserve(len);
   for (size_t i = 0; i < len; ++i) {
@@ -88,22 +88,51 @@ std::string RandomInput(std::mt19937& rng) {
   return s;
 }
 
-TEST(ArithmeticCoder, EncodeSimple) {
-  ExpectRangeCoversEncoding<UniformABC>("abc");
+template <typename Model>
+void ExpectRoundtrips(std::string_view input) {
+  BitStream encoded_stream = [input]() {
+    ArithmeticCoder coder(std::make_unique<Model>());
+    return coder.Encode(std::string(input));
+  }();
 
-  ArithmeticCoder coder(std::make_unique<UniformABC>());
-  BitStream result = coder.Encode("abc");
+  ArithmeticCoder decoder(std::make_unique<Model>());
+  std::string result = decoder.Decode(encoded_stream);
 
-  ExpectBitStreamIs(result, "00110");
+  EXPECT_EQ(result, input);
 }
 
-TEST(ArithmeticCoder, FuzzInputs) {
+TEST(ArithmeticCoder, EncodeSimple) {
+  ExpectRangeCoversEncoding<UniformAB>("ab");
+
+  ArithmeticCoder coder(std::make_unique<UniformAB>());
+  BitStream result = coder.Encode("ab");
+
+  ExpectBitStreamIs(result, "100100");
+}
+
+TEST(ArithmeticCoder, DecodeSimple) {
+  ArithmeticCoder coder(std::make_unique<UniformAB>());
+
+  EXPECT_EQ(coder.Decode(BitStream::FromBits("100100")), "ab");
+}
+
+TEST(ArithmeticCoder, FuzzExpectRangeCoversEncoding) {
   static constexpr size_t kIters = 10000;
   std::mt19937 rng(83295791);
 
   for (size_t i = 0; i < kIters; ++i) {
     std::string input = RandomInput(rng);
-    ExpectRangeCoversEncoding<UniformABC>(input);
+    ExpectRangeCoversEncoding<UniformAB>(input);
+  }
+}
+
+TEST(ArithmeticCoder, FuzzRoundtrip) {
+  static constexpr size_t kIters = 10000;
+  std::mt19937 rng(2585497923);
+
+  for (size_t i = 0; i < kIters; ++i) {
+    std::string input = RandomInput(rng);
+    ExpectRoundtrips<UniformAB>(input);
   }
 }
 

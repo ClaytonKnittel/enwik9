@@ -48,6 +48,13 @@ class Distribution {
 class Distribution::Iterator {
   using InternalIt = TokenMap<Fixed32>::const_iterator;
 
+  struct ArrowProxy {
+    const Sample* operator->() const {
+      return &sample;
+    }
+    Sample sample;
+  };
+
  public:
   using value_type = Sample;
   using iterator_concept = std::forward_iterator_tag;
@@ -77,8 +84,11 @@ class Distribution::Iterator {
     };
   }
 
+  ArrowProxy operator->() const {
+    return {**this};
+  }
+
   friend bool operator==(const Iterator& lhs, const Iterator& rhs) {
-    ABSL_DCHECK_EQ(lhs.c_ == rhs.c_, lhs.it_ == rhs.it_);
     return lhs.it_ == rhs.it_;
   }
   friend bool operator!=(const Iterator& lhs, const Iterator& rhs) {
@@ -104,5 +114,6 @@ inline Distribution::Sample Distribution::prediction(Token t) const {
     return s.token == t;
   });
   ABSL_DCHECK(it != end());
+  ABSL_DCHECK_GT(it->p, Fixed32::zero());
   return *it;
 }

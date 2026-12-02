@@ -8,6 +8,12 @@
 
 namespace {
 
+enum class ZoomDir {
+  kLeft = 0,
+  kRight = 1,
+  kCenter = 2,
+};
+
 class Z {
  public:
   explicit Z(const BitStream& stream)
@@ -23,10 +29,73 @@ class Z {
     return z_;
   }
 
+  void Zoom(ZoomDir zoom_dir) {
+    switch (zoom_dir) {
+      case ZoomDir::kCenter:
+        z_ = 2 * (z_ - Fixed32::quarter());
+        break;
+      case ZoomDir::kLeft:
+      case ZoomDir::kRight: {
+        Fixed32 epsilon =
+            it_ != end_ ? static_cast<uint32_t>(*it_++) * Fixed32::epsilon()
+                        : 0;
+        z_ = z_.LeftShiftOne() | epsilon;
+        break;
+      }
+    }
+  }
+
  private:
   BitStream::const_iterator it_;
   BitStream::const_iterator end_;
   Fixed32 z_;
+};
+
+class Zoomer {
+ public:
+  template <typename ZoomFn>
+  void Advance(const Distribution::Sample& sample, ZoomFn zoom_fn) {
+    auto w = hi_ - lo_;
+    hi_ = lo_ + w * (sample.c + sample.p);
+    lo_ = lo_ + w * sample.c;
+
+    while (hi_ < Fixed32::half() || lo_ > Fixed32::half()) {
+      const bool high = lo_ > Fixed32::half();
+      lo_ = 2 * (lo_ - static_cast<uint32_t>(high) * Fixed32::half());
+      hi_ = 2 * (hi_ - static_cast<uint32_t>(high) * Fixed32::half());
+
+      zoom_fn(high ? ZoomDir::kRight : ZoomDir::kLeft);
+    }
+
+    while (lo_ > Fixed32::quarter() && hi_ < 3 * Fixed32::quarter()) {
+      lo_ = 2 * (lo_ - Fixed32::quarter());
+      hi_ = 2 * (hi_ - Fixed32::quarter());
+      zoom_fn(ZoomDir::kCenter);
+    }
+  }
+
+  Fixed32 lo() const {
+    return lo_;
+  }
+
+  Fixed32 hi() const {
+    return hi_;
+  }
+
+  Distribution::Sample PredictionForZ(const Distribution& distr,
+                                      Fixed32 z) const {
+    auto w = hi_ - lo_;
+    auto it = absl::c_find_if(distr, [&](Distribution::Sample s) {
+      auto sample_hi = lo_ + w * (s.c + s.p);
+      return sample_hi > z;
+    });
+    ABSL_DCHECK(it != distr.end());
+    return *it;
+  }
+
+ private:
+  Fixed32 lo_ = 0;
+  Fixed32 hi_ = 1;
 };
 
 }  // namespace
@@ -35,9 +104,6 @@ ArithmeticCoder::ArithmeticCoder(std::unique_ptr<PredictionModel> model)
     : model_(std::move(model)) {}
 
 BitStream ArithmeticCoder::Encode(std::string input) {
-  Fixed32 lo = 0;
-  Fixed32 hi = 1;
-
   std::vector<Token> tokens;
   {
     std::string input_copy = std::move(input);
@@ -45,36 +111,32 @@ BitStream ArithmeticCoder::Encode(std::string input) {
   }
 
   BitOStream stream;
+  Zoomer zoomer;
 
   size_t middle_zoom_depth = 0;
   for (auto t : tokens) {
     Distribution distribution = model_->PredictNext();
     auto prediction = distribution.prediction(t);
 
-    auto w = hi - lo;
-    hi = lo + w * (prediction.c + prediction.p);
-    lo = lo + w * prediction.c;
-
-    while (hi < Fixed32::half() || lo > Fixed32::half()) {
-      const bool high = lo > Fixed32::half();
-      lo = 2 * (lo - static_cast<uint32_t>(high) * Fixed32::half());
-      hi = 2 * (hi - static_cast<uint32_t>(high) * Fixed32::half());
-
-      stream.Put(high);
-      for (size_t i = 0; i < middle_zoom_depth; ++i) {
-        stream.Put(!high);
+    zoomer.Advance(prediction, [&](ZoomDir zoom_dir) {
+      switch (zoom_dir) {
+        case ZoomDir::kCenter:
+          middle_zoom_depth++;
+          break;
+        case ZoomDir::kLeft:
+        case ZoomDir::kRight: {
+          const bool high = static_cast<bool>(zoom_dir);
+          stream.Put(high);
+          for (size_t i = 0; i < middle_zoom_depth; ++i) {
+            stream.Put(!high);
+          }
+          middle_zoom_depth = 0;
+        }
       }
-      middle_zoom_depth = 0;
-    }
-
-    while (lo > Fixed32::quarter() && hi < 3 * Fixed32::quarter()) {
-      lo = 2 * (lo - Fixed32::quarter());
-      hi = 2 * (hi - Fixed32::quarter());
-      middle_zoom_depth++;
-    }
+    });
   }
 
-  const bool high = hi >= 3 * Fixed32::quarter();
+  const bool high = zoomer.hi() >= 3 * Fixed32::quarter();
   stream.Put(high);
   for (size_t i = 0; i < middle_zoom_depth + 1; ++i) {
     stream.Put(!high);
@@ -84,17 +146,24 @@ BitStream ArithmeticCoder::Encode(std::string input) {
 }
 
 std::string ArithmeticCoder::Decode(const BitStream& stream) {
-  // Z z(stream);
-  // std::ostringstream out;
+  Z z(stream);
+  std::ostringstream out;
 
-  // Fixed32 lo = 0;
-  // Fixed32 hi = 1;
-  // while (true) {
-  //   auto [c, distr] = model_->PredictionOfSample(*z);
-  //   out << c;
+  Zoomer zoomer;
+  while (true) {
+    Distribution distr = model_->PredictNext();
+    auto sample = zoomer.PredictionForZ(distr, *z);
 
-  //   auto w = hi - lo;
-  //   hi = lo + w * (distr.c + distr.p);
-  //   lo = lo + w * distr.c;
-  // }
+    if (sample.token == Token::end()) {
+      break;
+    }
+
+    out << sample.token;
+
+    zoomer.Advance(sample, [&z](ZoomDir zoom_dir) {
+      z.Zoom(zoom_dir);
+    });
+  }
+
+  return out.str();
 }
