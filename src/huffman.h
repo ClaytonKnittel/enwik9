@@ -180,9 +180,9 @@ class HuffmanCode {
 };
 
 class Huffman : public Compressor {
- protected:
-  absl::StatusOr<std::unique_ptr<BitOStream>> Compress(
-      std::string input) override;
-
+ public:
   absl::StatusOr<std::string> Decompress(const BitStream& input) override;
+
+ protected:
+  absl::StatusOr<BitOStream> CompressImpl(std::string input) override;
 };

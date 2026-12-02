@@ -4,6 +4,7 @@
 #include <random>
 #include <string_view>
 
+#include "absl/status/status_matchers.h"
 #include "gtest/gtest.h"
 
 #include "src/bit_stream.h"
@@ -14,6 +15,8 @@
 #include "src/token.h"
 
 namespace {
+
+using ::absl_testing::IsOkAndHolds;
 
 class UniformAB : public PredictionModel {
  public:
@@ -66,7 +69,7 @@ void ExpectRangeCoversEncoding(std::string_view input) {
   auto input_range = ApproximateFinalRange(model, input);
 
   ArithmeticCoder coder(std::make_unique<Model>());
-  BitStream stream = coder.Encode(std::string(input));
+  ASSERT_OK_AND_ASSIGN(BitStream stream, coder.Compress(std::string(input)));
   auto encoding_range = RangeForEncoding(stream);
 
   static constexpr Fixed32 kTolerance = Fixed32(1) / (1u << 24);
@@ -90,13 +93,13 @@ std::string RandomInput(std::mt19937& rng) {
 
 template <typename Model>
 void ExpectRoundtrips(std::string_view input) {
-  BitStream encoded_stream = [input]() {
+  ASSERT_OK_AND_ASSIGN(BitStream encoded_stream, [input]() {
     ArithmeticCoder coder(std::make_unique<Model>());
-    return coder.Encode(std::string(input));
-  }();
+    return coder.Compress(std::string(input));
+  }());
 
   ArithmeticCoder decoder(std::make_unique<Model>());
-  std::string result = decoder.Decode(encoded_stream);
+  ASSERT_OK_AND_ASSIGN(std::string result, decoder.Decompress(encoded_stream));
 
   EXPECT_EQ(result, input);
 }
@@ -105,7 +108,7 @@ TEST(ArithmeticCoder, EncodeSimple) {
   ExpectRangeCoversEncoding<UniformAB>("ab");
 
   ArithmeticCoder coder(std::make_unique<UniformAB>());
-  BitStream result = coder.Encode("ab");
+  ASSERT_OK_AND_ASSIGN(BitStream result, coder.Compress("ab"));
 
   ExpectBitStreamIs(result, "100100");
 }
@@ -113,7 +116,8 @@ TEST(ArithmeticCoder, EncodeSimple) {
 TEST(ArithmeticCoder, DecodeSimple) {
   ArithmeticCoder coder(std::make_unique<UniformAB>());
 
-  EXPECT_EQ(coder.Decode(BitStream::FromBits("100100")), "ab");
+  EXPECT_THAT(coder.Decompress(BitStream::FromBits("100100")),
+              IsOkAndHolds("ab"));
 }
 
 TEST(ArithmeticCoder, FuzzExpectRangeCoversEncoding) {
@@ -165,12 +169,14 @@ TEST(ArithmeticCoder, EncodeHighlyCompressible) {
   };
 
   ArithmeticCoder coder(std::make_unique<VeryLikelyB>());
-  BitStream result = coder.Encode(std::string(kNumB, 'b'));
+  ASSERT_OK_AND_ASSIGN(BitStream result,
+                       coder.Compress(std::string(kNumB, 'b')));
 
   ExpectBitStreamIs(result, "10");
 
   ArithmeticCoder decoder(std::make_unique<VeryLikelyB>());
-  EXPECT_EQ(decoder.Decode(BitStream::FromBits("10")), std::string(kNumB, 'b'));
+  EXPECT_THAT(decoder.Decompress(BitStream::FromBits("10")),
+              IsOkAndHolds(std::string(kNumB, 'b')));
 }
 
 TEST(ArithmeticCoder, EncodeHighlyIncompressible) {

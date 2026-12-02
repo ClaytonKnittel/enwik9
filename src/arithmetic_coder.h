@@ -2,16 +2,19 @@
 
 #include <memory>
 
-#include "src/bit_stream.h"
+#include "absl/status/statusor.h"
 
-class ArithmeticCoder {
+#include "src/bit_stream.h"
+#include "src/compressor.h"
+
+class ArithmeticCoder : public Compressor {
  public:
   explicit ArithmeticCoder(std::unique_ptr<class PredictionModel>);
 
-  BitStream Encode(std::string input);
-
-  std::string Decode(const BitStream& stream);
+  absl::StatusOr<std::string> Decompress(const BitStream&) override;
 
  private:
+  absl::StatusOr<BitOStream> CompressImpl(std::string input) override;
+
   std::unique_ptr<PredictionModel> model_;
 };

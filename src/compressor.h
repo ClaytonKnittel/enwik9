@@ -6,6 +6,7 @@
 #include "absl/status/statusor.h"
 
 #include "src/bit_stream.h"
+#include "src/util.h"
 
 class Compressor {
  public:
@@ -15,9 +16,13 @@ class Compressor {
 
   absl::Status DecompressFile(std::string_view input, std::string_view output);
 
- protected:
-  virtual absl::StatusOr<std::unique_ptr<BitOStream>> Compress(
-      std::string input) = 0;
+  absl::StatusOr<BitStream> Compress(std::string input) {
+    ASSIGN_OR_RETURN(BitOStream stream, CompressImpl(std::move(input)));
+    return std::move(stream).Finalize();
+  }
 
   virtual absl::StatusOr<std::string> Decompress(const BitStream&) = 0;
+
+ protected:
+  virtual absl::StatusOr<BitOStream> CompressImpl(std::string input) = 0;
 };

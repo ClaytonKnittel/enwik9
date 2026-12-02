@@ -22,10 +22,12 @@ cc_library(
     srcs = ["arithmetic_coder.cc"],
     deps = [
         ":bit_stream",
+        ":compressor",
         ":distribution",
         ":fixed32",
         ":prediction_model",
         ":token",
+        "@abseil-cpp//absl/status:statusor",
     ]
 )
 
@@ -40,6 +42,7 @@ cc_test(
         ":prediction_model",
         ":test_util",
         ":token",
+        "@abseil-cpp//absl/status:status_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ]
@@ -151,6 +154,7 @@ cc_library(
     testonly = 1,
     deps = [
         ":bit_stream",
+        "@abseil-cpp//absl/status:status_matchers",
         "@googletest//:gtest",
     ]
 )

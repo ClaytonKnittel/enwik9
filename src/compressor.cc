@@ -66,9 +66,7 @@ absl::Status WriteToFile(const BitStream& stream, std::string_view file_path) {
 absl::Status Compressor::CompressFile(std::string_view input,
                                       std::string_view output) {
   ASSIGN_OR_RETURN(std::string file_contents, ReadToString(input));
-  ASSIGN_OR_RETURN(std::unique_ptr<BitOStream> compressed_text,
-                   Compress(std::move(file_contents)));
-  BitStream stream = std::move(*compressed_text).Finalize();
+  ASSIGN_OR_RETURN(BitStream stream, Compress(std::move(file_contents)));
   return WriteToFile(stream, output);
 }
 

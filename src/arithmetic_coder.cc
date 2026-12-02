@@ -1,5 +1,9 @@
 #include "src/arithmetic_coder.h"
 
+#include <memory>
+
+#include "absl/status/statusor.h"
+
 #include "src/bit_stream.h"
 #include "src/distribution.h"
 #include "src/fixed32.h"
@@ -103,7 +107,7 @@ class Zoomer {
 ArithmeticCoder::ArithmeticCoder(std::unique_ptr<PredictionModel> model)
     : model_(std::move(model)) {}
 
-BitStream ArithmeticCoder::Encode(std::string input) {
+absl::StatusOr<BitOStream> ArithmeticCoder::CompressImpl(std::string input) {
   std::vector<Token> tokens;
   {
     std::string input_copy = std::move(input);
@@ -144,10 +148,11 @@ BitStream ArithmeticCoder::Encode(std::string input) {
     stream.Put(!high);
   }
 
-  return std::move(stream).Finalize();
+  return stream;
 }
 
-std::string ArithmeticCoder::Decode(const BitStream& stream) {
+absl::StatusOr<std::string> ArithmeticCoder::Decompress(
+    const BitStream& stream) {
   Z z(stream);
   std::ostringstream out;
 

@@ -369,17 +369,16 @@ void HuffmanCode::Encode(std::string_view input, BitOStream& stream) const {
   }
 }
 
-absl::StatusOr<std::unique_ptr<BitOStream>> Huffman::Compress(
-    std::string input) {
+absl::StatusOr<BitOStream> Huffman::CompressImpl(std::string input) {
   auto tree = HuffmanTree::BuildFromCorpus(input);
 
   // First, serialize the huffman tree
-  auto stream = std::make_unique<BitOStream>();
-  tree.Serialize(*stream);
+  BitOStream stream;
+  tree.Serialize(stream);
 
   // Then, encode the input text.
   auto code = HuffmanCode::Build(tree);
-  code.Encode(input, *stream);
+  code.Encode(input, stream);
 
   return stream;
 }
