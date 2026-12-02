@@ -3,18 +3,17 @@
 #include <iterator>
 
 #include "absl/algorithm/container.h"
-#include "absl/container/btree_set.h"
 #include "absl/types/span.h"
 
-#include "src/char.h"
 #include "src/fixed32.h"
+#include "src/token.h"
 
 class Distribution {
   class Iterator;
 
  public:
   struct Sample {
-    Char ch;
+    Token token;
     Fixed32 c;
     Fixed32 p;
   };
@@ -23,35 +22,31 @@ class Distribution {
   using value_type = Sample;
 
   explicit Distribution(
-      absl::Span<const std::pair<Char, Fixed32>> probabilities) {
+      absl::Span<const std::pair<Token, Fixed32>> probabilities) {
     ABSL_DCHECK_EQ(absl::c_accumulate(probabilities, Fixed32::zero(),
                                       [](Fixed32 total, const auto& sample) {
                                         return total + sample.second;
                                       }),
                    Fixed32::one());
 
-    for (auto [c, p] : probabilities) {
-      auto [it, inserted] = samples_.insert({.c = c, .p = p});
-      ABSL_DCHECK(inserted);
+    for (auto [t, p] : probabilities) {
+      ABSL_DCHECK_NE(p, Fixed32::zero());
+      ABSL_DCHECK_EQ(samples_[t], Fixed32::zero());
+      samples_[t] = p;
     }
   }
 
   Iterator begin() const;
   Iterator end() const;
 
-  Sample prediction(Char) const;
+  Sample prediction(Token) const;
 
  private:
-  struct SavedSample {
-    Char c;
-    Fixed32 p;
-  };
-
-  absl::btree_set<SavedSample> samples_;
+  TokenMap<Fixed32> samples_;
 };
 
 class Distribution::Iterator {
-  using InternalIt = absl::btree_set<SavedSample>::const_iterator;
+  using InternalIt = TokenMap<Fixed32>::const_iterator;
 
  public:
   using value_type = Sample;
@@ -64,7 +59,7 @@ class Distribution::Iterator {
   Iterator(EndTag, InternalIt it) : it_(it), c_(1) {}
 
   Iterator& operator++() {
-    c_ += it_->p;
+    c_ += it_->second;
     ++it_;
     return *this;
   }
@@ -76,9 +71,9 @@ class Distribution::Iterator {
 
   Sample operator*() const {
     return {
-        .ch = it_->c,
+        .token = it_->first,
         .c = c_,
-        .p = it_->p,
+        .p = it_->second,
     };
   }
 
@@ -104,9 +99,9 @@ inline Distribution::Iterator Distribution::end() const {
   return Iterator(Iterator::EndTag{}, samples_.end());
 }
 
-inline Distribution::Sample Distribution::prediction(Char c) const {
-  auto it = absl::c_find_if(*this, [c](Sample s) {
-    return s.ch == c;
+inline Distribution::Sample Distribution::prediction(Token t) const {
+  auto it = absl::c_find_if(*this, [t](Sample s) {
+    return s.token == t;
   });
   ABSL_DCHECK(it != end());
   return *it;

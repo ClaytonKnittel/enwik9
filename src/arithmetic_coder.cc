@@ -1,10 +1,10 @@
 #include "src/arithmetic_coder.h"
 
 #include "src/bit_stream.h"
-#include "src/char.h"
 #include "src/distribution.h"
 #include "src/fixed32.h"
 #include "src/prediction_model.h"
+#include "src/token.h"
 
 namespace {
 
@@ -38,14 +38,18 @@ BitStream ArithmeticCoder::Encode(std::string input) {
   Fixed32 lo = 0;
   Fixed32 hi = 1;
 
-  auto chars = Char::ParseString(std::move(input));
+  std::vector<Token> tokens;
+  {
+    std::string input_copy = std::move(input);
+    tokens = Token::Tokenize(input_copy);
+  }
 
   BitOStream stream;
 
   size_t middle_zoom_depth = 0;
-  for (auto c : chars) {
+  for (auto t : tokens) {
     Distribution distribution = model_->PredictNext();
-    auto prediction = distribution.prediction(c);
+    auto prediction = distribution.prediction(t);
 
     auto w = hi - lo;
     hi = lo + w * (prediction.c + prediction.p);

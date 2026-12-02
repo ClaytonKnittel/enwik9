@@ -7,11 +7,11 @@
 #include "gtest/gtest.h"
 
 #include "src/bit_stream.h"
-#include "src/char.h"
 #include "src/distribution.h"
 #include "src/fixed32.h"
 #include "src/prediction_model.h"
 #include "src/test_util.h"
+#include "src/token.h"
 
 namespace {
 
@@ -21,9 +21,9 @@ class UniformABC : public PredictionModel {
     static constexpr Fixed32 kP = Fixed32::half() / 3 * 2;
 
     return Distribution({
-        {Char::ascii('a'), kP},
-        {Char::ascii('b'), (1 - kP) / 2},
-        {Char::ascii('c'), (1 - kP - (1 - kP) / 2)},
+        {Token::Ascii('a'), kP},
+        {Token::Ascii('b'), (1 - kP) / 2},
+        {Token::Ascii('c'), (1 - kP - (1 - kP) / 2)},
     });
   }
 };
@@ -37,9 +37,9 @@ Range ApproximateFinalRange(PredictionModel& model, std::string_view input) {
   Fixed32 lo = 0;
   Fixed32 hi = 1;
 
-  for (auto c : Char::ParseString(input)) {
+  for (auto t : Token::Tokenize(input)) {
     auto distr = model.PredictNext();
-    auto sample = distr.prediction(c);
+    auto sample = distr.prediction(t);
     auto w = hi - lo;
     hi = lo + w * (sample.c + sample.p);
     lo = lo + w * sample.c;

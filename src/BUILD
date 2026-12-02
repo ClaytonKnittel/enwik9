@@ -22,9 +22,10 @@ cc_library(
     srcs = ["arithmetic_coder.cc"],
     deps = [
         ":bit_stream",
-        ":char",
+        ":distribution",
         ":fixed32",
         ":prediction_model",
+        ":token",
     ]
 )
 
@@ -34,10 +35,11 @@ cc_test(
     deps = [
         ":arithmetic_coder",
         ":bit_stream",
-        ":char",
+        ":distribution",
         ":fixed32",
         ":prediction_model",
         ":test_util",
+        ":token",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ]
@@ -82,10 +84,9 @@ cc_library(
     name = "distribution",
     hdrs = ["distribution.h"],
     deps = [
-        ":char",
         ":fixed32",
+        ":token",
         "@abseil-cpp//absl/algorithm:container",
-        "@abseil-cpp//absl/container:btree",
         "@abseil-cpp//absl/types:span",
     ]
 )
@@ -151,6 +152,15 @@ cc_library(
     deps = [
         ":bit_stream",
         "@googletest//:gtest",
+    ]
+)
+
+cc_library(
+    name = "token",
+    hdrs = ["token.h"],
+    srcs = ["token.cc"],
+    deps = [
+        "@abseil-cpp//absl/log:absl_check",
     ]
 )
 

@@ -10,6 +10,8 @@ class Fixed32 {
  public:
   static constexpr uint32_t kPrecision = 31;
 
+  consteval Fixed32() : Fixed32(0) {}
+
   // NOLINTNEXTLINE(google-explicit-constructor)
   consteval Fixed32(uint32_t v) : Fixed32(v * one()) {}
 

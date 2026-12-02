@@ -1,5 +1,6 @@
 #pragma once
 
+#include <compare>
 #include <ostream>
 
 #include "absl/log/absl_check.h"
@@ -60,7 +61,7 @@ class Char {
 
   friend bool operator==(const Char&, const Char&) = default;
   friend bool operator!=(const Char&, const Char&) = default;
-  friend bool operator<=>(const Char&, const Char&) = default;
+  friend std::strong_ordering operator<=>(const Char&, const Char&) = default;
 
   template <typename H>
   friend H AbslHashValue(H h, const Char& c) {
