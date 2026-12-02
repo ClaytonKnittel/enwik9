@@ -90,6 +90,7 @@ cc_library(
 cc_library(
     name = "distribution",
     hdrs = ["distribution.h"],
+    srcs = ["distribution.cc"],
     deps = [
         ":fixed32",
         ":token",
