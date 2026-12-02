@@ -1,7 +1,7 @@
 #pragma once
 
-#include "src/char.h"
 #include "src/distribution.h"
+#include "src/token.h"
 
 class PredictionModel {
  public:
@@ -11,5 +11,5 @@ class PredictionModel {
   virtual Distribution PredictNext() const = 0;
 
   // Advances the state of the model from seeing the given `Char` next.
-  virtual void Advance(Char) {}
+  virtual void Advance(Token) {}
 };

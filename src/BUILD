@@ -140,8 +140,8 @@ cc_library(
     name = "prediction_model",
     hdrs = ["prediction_model.h"],
     deps = [
-        ":char",
         ":distribution",
+        ":token",
     ]
 )
 

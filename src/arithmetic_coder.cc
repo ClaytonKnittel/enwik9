@@ -116,6 +116,8 @@ BitStream ArithmeticCoder::Encode(std::string input) {
   size_t middle_zoom_depth = 0;
   for (auto t : tokens) {
     Distribution distribution = model_->PredictNext();
+    model_->Advance(t);
+
     auto prediction = distribution.prediction(t);
 
     zoomer.Advance(prediction, [&](ZoomDir zoom_dir) {
@@ -158,6 +160,7 @@ std::string ArithmeticCoder::Decode(const BitStream& stream) {
       break;
     }
 
+    model_->Advance(sample.token);
     out << sample.token;
 
     zoomer.Advance(sample, [&z](ZoomDir zoom_dir) {

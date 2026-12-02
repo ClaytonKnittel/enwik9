@@ -136,4 +136,56 @@ TEST(ArithmeticCoder, FuzzRoundtrip) {
   }
 }
 
+TEST(ArithmeticCoder, EncodeHighlyCompressible) {
+  static constexpr size_t kNumB = 21;
+  // We can have 21 'b' characters and still only output a single bit.
+  ASSERT_GE(pow(31. / 32, kNumB), 0.5);
+
+  struct VeryLikelyB : public PredictionModel {
+    Distribution PredictNext() const override {
+      if (num_b_ == kNumB) {
+        return Distribution({{Token::end(), Fixed32::one()}});
+      }
+
+      static constexpr Fixed32 kPb = (Fixed32::one() / 32) * 31;
+      static constexpr Fixed32 kPa = (1 - kPb) / 2;
+
+      return Distribution({
+          {Token::Ascii('a'), kPa},
+          {Token::Ascii('b'), kPb},
+          {Token::end(), 1 - kPa - kPb},
+      });
+    }
+
+    void Advance(Token) override {
+      num_b_++;
+    }
+
+    size_t num_b_ = 0;
+  };
+
+  ArithmeticCoder coder(std::make_unique<VeryLikelyB>());
+  BitStream result = coder.Encode(std::string(kNumB, 'b'));
+
+  ExpectBitStreamIs(result, "10");
+
+  ArithmeticCoder decoder(std::make_unique<VeryLikelyB>());
+  EXPECT_EQ(decoder.Decode(BitStream::FromBits("10")), std::string(kNumB, 'b'));
+}
+
+TEST(ArithmeticCoder, EncodeHighlyIncompressible) {
+  struct VeryLikelyEnd : public PredictionModel {
+    Distribution PredictNext() const override {
+      static constexpr Fixed32 kPa = Fixed32::one() / 32;
+
+      return Distribution({
+          {Token::Ascii('a'), kPa},
+          {Token::end(), 1 - kPa},
+      });
+    }
+  };
+
+  ExpectRoundtrips<VeryLikelyEnd>("aaa");
+}
+
 }  // namespace
