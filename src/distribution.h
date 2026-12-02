@@ -159,6 +159,7 @@ class DistributionBuilder {
       if (samples_[t] == 0) continue;
 
       scaled[t] += Fixed32::epsilon();
+      remainder -= Fixed32::epsilon();
     }
 
     ABSL_DCHECK_EQ(remainder, Fixed32::zero());
@@ -166,5 +167,5 @@ class DistributionBuilder {
   }
 
  private:
-  TokenMap<size_t> samples_;
+  TokenMap<size_t> samples_{};
 };

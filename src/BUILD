@@ -43,6 +43,7 @@ cc_test(
         ":distribution",
         ":fixed32",
         ":prediction_model",
+        ":simple_predictor",
         ":test_util",
         ":token",
         "@abseil-cpp//absl/status:status_matchers",

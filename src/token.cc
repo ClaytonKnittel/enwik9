@@ -7,7 +7,8 @@ std::vector<Token> Token::Tokenize(std::string_view input) {
   std::vector<Token> result;
   result.reserve(input.size() + 1);
   for (char c : input) {
-    result.push_back(Token::Ascii(c));
+    ABSL_DCHECK_NE(c, '\0');
+    result.push_back(Token(c));
   }
   result.push_back(Token::end());
   return result;

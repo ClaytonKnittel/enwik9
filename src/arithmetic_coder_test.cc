@@ -11,6 +11,7 @@
 #include "src/distribution.h"
 #include "src/fixed32.h"
 #include "src/prediction_model.h"
+#include "src/simple_predictor.h"
 #include "src/test_util.h"
 #include "src/token.h"
 
@@ -192,6 +193,21 @@ TEST(ArithmeticCoder, EncodeHighlyIncompressible) {
   };
 
   ExpectRoundtrips<VeryLikelyEnd>("aaa");
+}
+
+TEST(ArithmeticCoder, SimplePredictor) {
+  ExpectRoundtrips<SimplePredictor>(
+      "The name of the Hakka people who are the predominant original native "
+      "speakers of the language literally means &quot;guest families&quot; or "
+      "&quot;guest people&quot;:  ''Ha'' &amp;#23458; (Mandarin: "
+      "k&amp;egrave;) means &quot;guest&quot;, and ''ka'' &amp;#23478; "
+      "(Mandarin: jia) means &quot;family&quot;. Amongst themselves, Hakka "
+      "people variously called their language Hak-ka-fa (-va) "
+      "&amp;#23458;&amp;#23478;&amp;#35486;, Hak-fa (-va), "
+      "&amp;#23458;&amp;#35486;, Tu-gong-dung-fa (-va) "
+      "&amp;#22303;&amp;#24291;&amp;#26481;&amp;#35441;, literally, "
+      "&quot;Native Guangdong language,&quot; and Ngai-fa (-va) "
+      "𠊎&amp;#35441;, &quot;My/our language&quot;.");
 }
 
 }  // namespace

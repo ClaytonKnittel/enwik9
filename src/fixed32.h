@@ -48,7 +48,9 @@ class Fixed32 {
  private:
   struct EncodedTag {};
   constexpr explicit Fixed32(EncodedTag, uint32_t encoding)
-      : encoding_(encoding) {}
+      : encoding_(encoding) {
+    ABSL_DCHECK_LE(encoding, 1u << kPrecision);
+  }
 
   friend std::strong_ordering operator<=>(const Fixed32&,
                                           const Fixed32&) = default;
@@ -67,6 +69,11 @@ class Fixed32 {
   friend constexpr Fixed32 operator-(const Fixed32& lhs, const Fixed32& rhs) {
     ABSL_DCHECK_GE(lhs, rhs);
     return Fixed32(EncodedTag{}, lhs.encoding_ - rhs.encoding_);
+  }
+
+  friend constexpr Fixed32& operator-=(Fixed32& lhs, const Fixed32& rhs) {
+    lhs = lhs - rhs;
+    return lhs;
   }
 
   friend constexpr Fixed32 operator*(const Fixed32& lhs, const Fixed32& rhs) {
