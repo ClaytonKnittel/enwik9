@@ -9,6 +9,15 @@ ENWIK9="data/enwik9"
 # Build the compression binary
 bazel build --config=release //src:main
 
+if [ "$#" -eq 1 ] && [ "$1" = "--short" ]; then
+  ENWIK9="data/enwik9-short"
+elif [ "$#" -eq 2 ] && [ "$1" = "--input" ]; then
+  ENWIK9="$2"
+elif [ "$#" -ne 0 ]; then
+  echo "Usage: $0 [--short|--input <input.txt>]"
+  exit -1
+fi
+
 time_cmd() {
   label="$1"
   shift
@@ -25,7 +34,7 @@ time_cmd() {
 
 # Run compression and decompression
 echo "Compressing $ENWIK9 to $ARCHIVE"
-time_cmd "$BIN" --compress "$ENWIK9" "$ARCHIVE"
+time_cmd "$BIN" --compress -i "$ENWIK9" -o "$ARCHIVE"
 
 file_size_bytes() {
   if stat -c %s "$1" >/dev/null 2>&1; then
@@ -49,7 +58,7 @@ echo "Compression ratio: $ratio"
 
 echo ""
 echo "Inflating $ARCHIVE to $OUT"
-time_cmd "$BIN" --decompress "$ARCHIVE" "$OUT"
+time_cmd "$BIN" --decompress -i "$ARCHIVE" -o "$OUT"
 
 # Verify decompressed output matches expected output
 if ! cmp -s "$OUT" "$ENWIK9"; then

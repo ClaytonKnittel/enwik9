@@ -77,8 +77,8 @@ void ExpectRangeCoversEncoding(std::string_view input) {
   EXPECT_LE(encoding_range.max - kTolerance, input_range.max);
 }
 
-std::string RandomInput(std::mt19937& rng) {
-  std::uniform_int_distribution<> distr(1, 16);
+std::string RandomInput(std::mt19937& rng, size_t max_len) {
+  std::uniform_int_distribution<> distr(1, max_len);
   size_t len = distr(rng);
 
   std::uniform_int_distribution<> char_distr(0, 1);
@@ -125,17 +125,17 @@ TEST(ArithmeticCoder, FuzzExpectRangeCoversEncoding) {
   std::mt19937 rng(83295791);
 
   for (size_t i = 0; i < kIters; ++i) {
-    std::string input = RandomInput(rng);
+    std::string input = RandomInput(rng, /*max_len=*/16);
     ExpectRangeCoversEncoding<UniformAB>(input);
   }
 }
 
 TEST(ArithmeticCoder, FuzzRoundtrip) {
-  static constexpr size_t kIters = 10000;
+  static constexpr size_t kIters = 500;
   std::mt19937 rng(2585497923);
 
   for (size_t i = 0; i < kIters; ++i) {
-    std::string input = RandomInput(rng);
+    std::string input = RandomInput(rng, /*max_len=*/1024);
     ExpectRoundtrips<UniformAB>(input);
   }
 }

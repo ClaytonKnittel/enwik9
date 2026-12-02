@@ -15,6 +15,13 @@ class Fixed32 {
   // NOLINTNEXTLINE(google-explicit-constructor)
   consteval Fixed32(uint32_t v) : Fixed32(v * one()) {}
 
+  static constexpr Fixed32 frac(uint32_t num, uint32_t denom) {
+    ABSL_DCHECK_LE(num, denom);
+    ABSL_DCHECK_NE(denom, 0);
+    return Fixed32(EncodedTag{},
+                   (static_cast<uint64_t>(num) << kPrecision) / denom);
+  }
+
   static consteval Fixed32 zero() {
     return Fixed32(EncodedTag{}, 0);
   }

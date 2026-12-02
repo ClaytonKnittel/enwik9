@@ -11,14 +11,18 @@
 
 class Token {
  public:
-  static Token Ascii(char c) {
+  static constexpr Token Ascii(char c) {
     ABSL_DCHECK_GE(c, 0);
     return Token(static_cast<uint8_t>(c));
   }
 
   // A token signifying the end of input.
-  static Token end() {
+  static constexpr Token end() {
     return Token('\0');
+  }
+
+  static constexpr absl::Span<const Token> Range() {
+    return kTokensArray;
   }
 
   static std::vector<Token> Tokenize(std::string_view input);
@@ -33,16 +37,23 @@ class Token {
   static constexpr size_t kNumTokens =
       static_cast<size_t>(std::numeric_limits<uint8_t>::max()) + 1;
 
+  // For access to the private default constructor
+  friend std::array<Token, kNumTokens>;
+
+  static consteval std::array<Token, kNumTokens> BuildTokensArray();
+  static const std::array<Token, kNumTokens> kTokensArray;
+
   template <typename T>
   friend class TokenMap;
 
-  explicit Token(uint8_t encoding) : encoding_(encoding) {}
+  constexpr Token() : Token(end()) {}
+  constexpr explicit Token(uint8_t encoding) : encoding_(encoding) {}
 
   size_t Ordinal() const {
     return encoding_;
   }
 
-  static Token FromOrdinal(size_t ord) {
+  static constexpr Token FromOrdinal(size_t ord) {
     ABSL_DCHECK_LE(ord, std::numeric_limits<uint8_t>::max());
     return Token(ord);
   }
@@ -137,4 +148,13 @@ class TokenMap<T>::Iterator {
   size_t i_;
 };
 
-template class TokenMap<uint32_t>;
+consteval std::array<Token, Token::kNumTokens> Token::BuildTokensArray() {
+  std::array<Token, kNumTokens> array;
+  for (size_t i = 0; i < kNumTokens; ++i) {
+    array[i] = Token::FromOrdinal(i);
+  }
+  return array;
+}
+
+inline constexpr std::array<Token, Token::kNumTokens> Token::kTokensArray =
+    Token::BuildTokensArray();

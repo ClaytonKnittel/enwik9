@@ -2,7 +2,10 @@ cc_binary(
     name = "main",
     srcs = ["main.cc"],
     deps = [
+        ":arithmetic_coder",
+        ":compressor",
         ":huffman",
+        ":simple_predictor",
     ]
 )
 
@@ -144,6 +147,16 @@ cc_library(
     hdrs = ["prediction_model.h"],
     deps = [
         ":distribution",
+        ":token",
+    ]
+)
+
+cc_library(
+    name = "simple_predictor",
+    hdrs = ["simple_predictor.h"],
+    deps = [
+        ":distribution",
+        ":prediction_model",
         ":token",
     ]
 )
