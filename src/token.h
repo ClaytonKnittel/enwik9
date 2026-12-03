@@ -11,6 +11,8 @@
 #include "absl/log/absl_check.h"
 
 class Token {
+  class TokenRangeGen;
+
  public:
   static constexpr Token Ascii(char c) {
     ABSL_DCHECK_GE(c, 0);
@@ -22,9 +24,7 @@ class Token {
     return Token('\0');
   }
 
-  static constexpr absl::Span<const Token> Range() {
-    return kTokensArray;
-  }
+  static constexpr TokenRangeGen Range();
 
   static std::vector<Token> Tokenize(std::string_view input);
 
@@ -37,12 +37,6 @@ class Token {
  private:
   static constexpr size_t kNumTokens =
       static_cast<size_t>(std::numeric_limits<uint8_t>::max()) + 1;
-
-  // For access to the private default constructor
-  friend std::array<Token, kNumTokens>;
-
-  static consteval std::array<Token, kNumTokens> BuildTokensArray();
-  static const std::array<Token, kNumTokens> kTokensArray;
 
   template <typename T>
   friend class TokenMap;
@@ -60,6 +54,87 @@ class Token {
   }
 
   uint8_t encoding_;
+};
+
+class Token::TokenRangeGen {
+  class Iterator;
+
+ public:
+  Iterator begin() const;
+  Iterator end() const;
+};
+
+inline constexpr Token::TokenRangeGen Token::Range() {
+  return {};
+}
+
+class Token::TokenRangeGen::Iterator {
+ public:
+  using value_type = Token;
+  using difference_type = ptrdiff_t;
+  using iterator_concept = std::random_access_iterator_tag;
+
+  explicit Iterator(size_t i) : i_(i) {}
+
+  Token operator*() const {
+    return Token(static_cast<uint8_t>(i_));
+  }
+
+  Iterator& operator++() {
+    ++i_;
+    return *this;
+  }
+  Iterator operator++(int) {
+    Iterator tmp = *this;
+    ++*this;
+    return tmp;
+  }
+
+  Iterator& operator--() {
+    --i_;
+    return *this;
+  }
+  Iterator operator--(int) {
+    Iterator tmp = *this;
+    --*this;
+    return tmp;
+  }
+
+  friend Iterator operator+(const Iterator& lhs, difference_type n) {
+    return Iterator(lhs.i_ + n);
+  }
+  friend Iterator operator+(difference_type n, const Iterator& rhs) {
+    return rhs + n;
+  }
+  Iterator& operator+=(difference_type n) {
+    i_ += n;
+    return *this;
+  }
+
+  friend Iterator operator-(const Iterator& lhs, difference_type n) {
+    return Iterator(lhs.i_ - n);
+  }
+  friend Iterator operator-(difference_type n, const Iterator& rhs) {
+    return rhs - n;
+  }
+  Iterator& operator-=(difference_type n) {
+    i_ -= n;
+    return *this;
+  }
+
+  friend std::strong_ordering operator<=>(const Iterator&,
+                                          const Iterator&) = default;
+
+ private:
+  size_t i_;
+};
+
+inline Token::TokenRangeGen::Iterator Token::TokenRangeGen::begin() const {
+  return Iterator{0};
+}
+
+inline Token::TokenRangeGen::Iterator Token::TokenRangeGen::end() const {
+  return Iterator{Token::kNumTokens};
 };
 
 template <typename T>
@@ -186,14 +261,3 @@ class TokenMap<T>::Iterator {
   U* array_;
   size_t i_;
 };
-
-consteval std::array<Token, Token::kNumTokens> Token::BuildTokensArray() {
-  std::array<Token, kNumTokens> array;
-  for (size_t i = 0; i < kNumTokens; ++i) {
-    array[i] = Token::FromOrdinal(i);
-  }
-  return array;
-}
-
-inline constexpr std::array<Token, Token::kNumTokens> Token::kTokensArray =
-    Token::BuildTokensArray();
