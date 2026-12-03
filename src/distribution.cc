@@ -1,14 +1,21 @@
 #include "src/distribution.h"
 
+#define LIBDIVIDE_NEON 1
+#include "src/libdivide.h"
+
 Distribution DistributionBuilder::Build() const {
   size_t total = absl::c_accumulate(
       samples_, 0, [](size_t total, const std::pair<Token, size_t>& sample) {
         return total + sample.second;
       });
 
+  const libdivide::divider<uint64_t> divider(total);
+
   TokenMap<Fixed32> scaled;
   for (Token t : Token::Range()) {
-    scaled[t] = Fixed32::frac(samples_[t], total);
+    scaled[t] = Fixed32::frac(samples_[t], [divider](uint64_t numerator) {
+      return numerator / divider;
+    });
   }
 
   // This may not sum to 1 exactly. Evenly distribute the remainder among

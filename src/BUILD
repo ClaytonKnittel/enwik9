@@ -93,6 +93,7 @@ cc_library(
     srcs = ["distribution.cc"],
     deps = [
         ":fixed32",
+        ":libdivide",
         ":token",
         "@abseil-cpp//absl/algorithm:container",
         "@abseil-cpp//absl/types:span",
@@ -142,6 +143,11 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ]
+)
+
+cc_library(
+    name = "libdivide",
+    hdrs = ["libdivide.h"],
 )
 
 cc_library(

@@ -22,6 +22,12 @@ class Fixed32 {
                    (static_cast<uint64_t>(num) << kPrecision) / denom);
   }
 
+  template <typename Divide>
+  static constexpr Fixed32 frac(uint32_t num, Divide divide_fn) {
+    return Fixed32(EncodedTag{},
+                   divide_fn(static_cast<uint64_t>(num) << kPrecision));
+  }
+
   static consteval Fixed32 zero() {
     return Fixed32(EncodedTag{}, 0);
   }
