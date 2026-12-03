@@ -6,7 +6,7 @@ cc_binary(
         ":compressor",
         ":huffman",
         ":simple_predictor",
-    ]
+    ],
 )
 
 cc_library(
@@ -16,13 +16,13 @@ cc_library(
         ":util",
         "@abseil-cpp//absl/log:absl_check",
         "@abseil-cpp//absl/numeric:bits",
-    ]
+    ],
 )
 
 cc_library(
     name = "arithmetic_coder",
-    hdrs = ["arithmetic_coder.h"],
     srcs = ["arithmetic_coder.cc"],
+    hdrs = ["arithmetic_coder.h"],
     deps = [
         ":bit_stream",
         ":compressor",
@@ -31,7 +31,7 @@ cc_library(
         ":prediction_model",
         ":token",
         "@abseil-cpp//absl/status:statusor",
-    ]
+    ],
 )
 
 cc_test(
@@ -49,17 +49,17 @@ cc_test(
         "@abseil-cpp//absl/status:status_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-    ]
+    ],
 )
 
 cc_library(
     name = "bit_stream",
-    hdrs = ["bit_stream.h"],
     srcs = ["bit_stream.cc"],
+    hdrs = ["bit_stream.h"],
     deps = [
         ":align",
         "@abseil-cpp//absl/log:absl_check",
-    ]
+    ],
 )
 
 cc_test(
@@ -70,13 +70,13 @@ cc_test(
         "@abseil-cpp//absl/strings",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-    ]
+    ],
 )
 
 cc_library(
     name = "compressor",
-    hdrs = ["compressor.h"],
     srcs = ["compressor.cc"],
+    hdrs = ["compressor.h"],
     deps = [
         ":bit_stream",
         ":util",
@@ -84,19 +84,19 @@ cc_library(
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
-    ]
+    ],
 )
 
 cc_library(
     name = "distribution",
-    hdrs = ["distribution.h"],
     srcs = ["distribution.cc"],
+    hdrs = ["distribution.h"],
     deps = [
         ":fixed32",
         ":token",
         "@abseil-cpp//absl/algorithm:container",
         "@abseil-cpp//absl/types:span",
-    ]
+    ],
 )
 
 cc_library(
@@ -104,7 +104,7 @@ cc_library(
     hdrs = ["fixed32.h"],
     deps = [
         "@abseil-cpp//absl/log:absl_check",
-    ]
+    ],
 )
 
 cc_test(
@@ -114,13 +114,13 @@ cc_test(
         ":fixed32",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-    ]
+    ],
 )
 
 cc_library(
     name = "huffman",
-    hdrs = ["huffman.h"],
     srcs = ["huffman.cc"],
+    hdrs = ["huffman.h"],
     deps = [
         ":bit_stream",
         ":char",
@@ -129,7 +129,7 @@ cc_library(
         "@abseil-cpp//absl/functional:overload",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/types:span",
-    ]
+    ],
 )
 
 cc_test(
@@ -141,7 +141,7 @@ cc_test(
         ":test_util",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-    ]
+    ],
 )
 
 cc_library(
@@ -150,7 +150,7 @@ cc_library(
     deps = [
         ":distribution",
         ":token",
-    ]
+    ],
 )
 
 cc_library(
@@ -160,46 +160,46 @@ cc_library(
         ":distribution",
         ":prediction_model",
         ":token",
-    ]
+    ],
 )
 
 cc_library(
     name = "test_util",
-    hdrs = ["test_util.h"],
     testonly = 1,
+    hdrs = ["test_util.h"],
     deps = [
         ":bit_stream",
         "@abseil-cpp//absl/status:status_matchers",
         "@googletest//:gtest",
-    ]
+    ],
 )
 
 cc_library(
     name = "token",
-    hdrs = ["token.h"],
     srcs = ["token.cc"],
+    hdrs = ["token.h"],
     deps = [
         "@abseil-cpp//absl/log:absl_check",
-    ]
+    ],
 )
 
 cc_library(
     name = "char",
-    hdrs = ["char.h"],
     srcs = ["char.cc"],
+    hdrs = ["char.h"],
     deps = [
         ":bit_stream",
         "@abseil-cpp//absl/log:absl_check",
-    ]
+    ],
 )
 
 cc_library(
     name = "util",
-    hdrs = ["util.h"],
     srcs = ["util.cc"],
+    hdrs = ["util.h"],
     deps = [
         "@abseil-cpp//absl/base:core_headers",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
-    ]
+    ],
 )
