@@ -34,3 +34,16 @@ fn test_a_very_likely() {
     "01"
   );
 }
+
+#[gtest]
+fn test_a_very_unlikely() {
+  // With p(a) = 1/32, each 'a' character costs exactly 5 = log2(32) bits.
+  let mut model = AFixedProbability {
+    p_a: Fixed32::one() / 32,
+    length: 2,
+  };
+  expect_eq!(
+    encoding_to_str(model.encode(ABToken::from_str("aa"))),
+    "00000000001"
+  );
+}
