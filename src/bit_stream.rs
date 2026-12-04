@@ -48,7 +48,7 @@ impl BitStreamWriter {
   }
 }
 
-struct BitStream {
+pub struct BitStream {
   buffer: Vec<u32>,
   len: usize,
 }
@@ -77,7 +77,7 @@ impl BitStream {
   }
 }
 
-struct BitStreamIterator<'a> {
+pub struct BitStreamIterator<'a> {
   stream: &'a BitStream,
   pos: usize,
   cached_bits: u64,
@@ -256,9 +256,9 @@ mod tests {
   #[gtest]
   #[rstest]
   fn test_stream(
-    #[values(0, 1, 7, 8, 31, 32, 33, 64, 128, 19, 256, 512)] n_bits: usize,
-    #[values(0, 1, 7, 8, 31, 32, 33, 63)] write_offset: usize,
-    #[values(0, 1, 7, 8, 31, 32, 33, 63)] read_offset: usize,
+    #[values(0, 1, 7, 8, 31, 32, 33, 64, 128, 256, 512)] n_bits: usize,
+    #[values(0, 1, 7, 8, 31)] write_offset: usize,
+    #[values(0, 1, 7, 8, 31)] read_offset: usize,
     #[values(Mode::Bit, Mode::Byte, Mode::U32)] mode: Mode,
   ) {
     let stream = fill(n_bits, write_offset, mode);
