@@ -1,4 +1,4 @@
-use crate::{distribution::CumulativeSample, fixed32::Fixed32};
+use crate::{distribution::SampleRange, fixed32::Fixed32};
 
 pub struct Zoomer {
   lo: Fixed32,
@@ -27,7 +27,7 @@ impl Zoomer {
   }
 
   #[must_use]
-  pub fn refine(&mut self, sample: CumulativeSample) -> LeftRightZoomResult {
+  pub fn refine(&mut self, sample: SampleRange) -> LeftRightZoomResult {
     let lo = self.lo;
     let hi = self.hi;
 

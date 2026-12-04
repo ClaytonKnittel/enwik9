@@ -3,7 +3,6 @@ use crate::{
   distribution::Distribution,
   fixed32::Fixed32,
   prediction_model::PredictionModel,
-  token::Token,
 };
 
 enum EncoderState {
@@ -40,7 +39,7 @@ impl<'a, I, M> Encoder<'a, I, M> {
 
 impl<'a, I, M> Encoder<'a, I, M>
 where
-  I: Iterator<Item = Token>,
+  I: Iterator<Item = M::Token>,
   M: PredictionModel,
 {
   fn read_next_token(&mut self, pending_middle_zooms: usize) -> Option<bool> {
@@ -49,10 +48,10 @@ where
     };
 
     let distr = self.model.predict_next();
-    self.model.advance(token);
+    self.model.advance(token.clone());
 
     let sample = distr.p(token);
-    let result = self.zoomer.refine(sample);
+    let result = self.zoomer.refine(sample.range);
     self.do_left_right_zoom(result, pending_middle_zooms)
   }
 
@@ -96,7 +95,7 @@ where
 
 impl<'a, I, M> Iterator for Encoder<'a, I, M>
 where
-  I: Iterator<Item = Token>,
+  I: Iterator<Item = M::Token>,
   M: PredictionModel,
 {
   type Item = bool;
@@ -122,7 +121,7 @@ where
 }
 
 pub fn encode<M: PredictionModel>(
-  input: impl Iterator<Item = Token>,
+  input: impl Iterator<Item = M::Token>,
   model: &mut M,
 ) -> impl Iterator<Item = bool> {
   Encoder::new(input, model)

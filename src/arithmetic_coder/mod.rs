@@ -9,17 +9,21 @@ mod encoder;
 mod zoomer;
 
 pub trait ArithmeticCoder {
-  fn encode(&mut self, input: impl Iterator<Item = Token>) -> impl Iterator<Item = bool>;
+  type Token: Token;
 
-  fn decode(&mut self, input: impl Iterator<Item = bool>) -> impl Iterator<Item = Token>;
+  fn encode(&mut self, input: impl Iterator<Item = Self::Token>) -> impl Iterator<Item = bool>;
+
+  fn decode(&mut self, input: impl Iterator<Item = bool>) -> impl Iterator<Item = Self::Token>;
 }
 
 impl<T: PredictionModel> ArithmeticCoder for T {
-  fn encode(&mut self, input: impl Iterator<Item = Token>) -> impl Iterator<Item = bool> {
+  type Token = <T as PredictionModel>::Token;
+
+  fn encode(&mut self, input: impl Iterator<Item = Self::Token>) -> impl Iterator<Item = bool> {
     encode(input, self)
   }
 
-  fn decode(&mut self, input: impl Iterator<Item = bool>) -> impl Iterator<Item = Token> {
-    decode(input)
+  fn decode(&mut self, input: impl Iterator<Item = bool>) -> impl Iterator<Item = Self::Token> {
+    decode(input, self)
   }
 }

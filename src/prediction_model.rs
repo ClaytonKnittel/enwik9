@@ -1,9 +1,10 @@
 use crate::{distribution::Distribution, token::Token};
 
 pub trait PredictionModel {
-  type Distribution: Distribution;
+  type Token: Token;
+  type Distribution: Distribution<Token = Self::Token>;
 
   fn predict_next(&self) -> Self::Distribution;
 
-  fn advance(&mut self, token: Token);
+  fn advance(&mut self, token: Self::Token);
 }

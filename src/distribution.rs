@@ -1,29 +1,34 @@
 use crate::{fixed32::Fixed32, token::Token};
 
-pub struct Sample {
-  pub token: Token,
+pub struct Sample<T> {
+  pub token: T,
   pub p: Fixed32,
 }
 
-pub struct CumulativeSample {
-  pub token: Token,
-  pub p: Fixed32,
+pub struct SampleRange {
   pub c: Fixed32,
+  pub p: Fixed32,
+}
+
+pub struct CumulativeSample<T> {
+  pub token: T,
+  pub range: SampleRange,
 }
 
 pub trait Distribution {
-  fn iter_impl(&self) -> impl Iterator<Item = Sample>;
+  type Token: Token;
 
-  fn p(&self, token: Token) -> CumulativeSample;
+  fn iter_impl(&self) -> impl Iterator<Item = Sample<Self::Token>>;
 
-  fn iter(&self) -> impl Iterator<Item = CumulativeSample> {
+  fn p(&self, token: Self::Token) -> CumulativeSample<Self::Token>;
+
+  fn iter(&self) -> impl Iterator<Item = CumulativeSample<Self::Token>> {
     self.iter_impl().scan(Fixed32::zero(), |c, sample| {
       let sample = CumulativeSample {
         token: sample.token,
-        p: sample.p,
-        c: *c,
+        range: SampleRange { c: *c, p: sample.p },
       };
-      *c += sample.p;
+      *c += sample.range.p;
       Some(sample)
     })
   }
