@@ -3,6 +3,7 @@ use crate::{
   distribution::Distribution,
   fixed32::Fixed32,
   prediction_model::PredictionModel,
+  token::Token,
 };
 
 enum EncoderState {
@@ -51,6 +52,8 @@ where
     self.model.advance(token.clone());
 
     let sample = distr.p(token);
+    debug_assert_ne!(sample.range.p, Fixed32::zero());
+
     let result = self.zoomer.refine(sample.range);
     self.do_left_right_zoom(result, pending_middle_zooms)
   }
@@ -124,5 +127,5 @@ pub fn encode<M: PredictionModel>(
   input: impl Iterator<Item = M::Token>,
   model: &mut M,
 ) -> impl Iterator<Item = bool> {
-  Encoder::new(input, model)
+  Encoder::new(input.chain(std::iter::once(M::Token::end())), model)
 }

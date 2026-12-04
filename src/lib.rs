@@ -1,6 +1,6 @@
 pub mod arithmetic_coder;
 mod bit_stream;
-mod distribution;
-mod fixed32;
-mod prediction_model;
-mod token;
+pub mod distribution;
+pub mod fixed32;
+pub mod prediction_model;
+pub mod token;

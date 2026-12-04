@@ -32,10 +32,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "enum-table"
+version = "4.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d03d6cd7bcc9996c14e20f2ac754ebc03a305b6711cb255e9056dd24aa68f824"
+dependencies = [
+ "enum-table-derive",
+]
+
+[[package]]
+name = "enum-table-derive"
+version = "4.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc6f70ca2bec1555e7e2cda7c15e99186eddea1f8f68b51a564d50d80557f532"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "enwik9"
 version = "0.1.0"
 dependencies = [
  "cknittel-util",
+ "enum-table",
  "googletest",
  "rstest",
 ]

@@ -7,5 +7,6 @@ edition = "2024"
 cknittel-util = { git = "https://github.com/ClaytonKnittel/cknittel-util.git", rev = "c7478e2b006daf48347c0aea51c16862ce80c75a" }
 
 [dev-dependencies]
+enum-table = "4.0.0"
 googletest = "0.14.4"
 rstest = "0.29.1"

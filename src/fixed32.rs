@@ -1,4 +1,4 @@
-#[cfg(test)]
+#[cfg(any(debug_assertions, test))]
 use std::fmt::Debug;
 use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Sub, SubAssign};
 
@@ -76,9 +76,11 @@ impl Mul for Fixed32 {
   type Output = Self;
 
   fn mul(self, rhs: Self) -> Self::Output {
-    let encoding = self.encoding * rhs.encoding;
-    debug_assert_le!(encoding, Self::ONE);
-    Self { encoding }
+    let encoding = (self.encoding as u64 * rhs.encoding as u64) >> Self::PRECISION;
+    debug_assert_le!(encoding, Self::ONE as u64);
+    Self {
+      encoding: encoding as u32,
+    }
   }
 }
 
@@ -147,7 +149,7 @@ impl DivAssign<u32> for Fixed32 {
   }
 }
 
-#[cfg(test)]
+#[cfg(any(debug_assertions, test))]
 impl Debug for Fixed32 {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     write!(f, "{}", self.encoding as f64 / Self::ONE as f64)
