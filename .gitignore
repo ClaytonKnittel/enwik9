@@ -1,4 +1,4 @@
-/bazel-*
+/target
 /data
 *.svg
 perf.data*
