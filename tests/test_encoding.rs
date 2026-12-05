@@ -1,13 +1,12 @@
 use cknittel_util::debug_assert_ge;
 use enwik9::{
-  arithmetic_coder::ArithmeticCoder, fixed32::Fixed32, prediction_model::PredictionModel,
+  arithmetic_coder::ArithmeticCoder, distribution::Distribution, fixed32::Fixed32,
+  prediction_model::PredictionModel,
 };
 use googletest::prelude::*;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 
-use crate::test_util::{
-  ABDistribution, ABToken, AFixedProbability, UniformPredictionModel, expect_roundtrip,
-};
+use crate::test_util::{ABToken, AFixedProbability, UniformPredictionModel, expect_roundtrip};
 mod test_util;
 
 fn encoding_to_str(encoding: impl Iterator<Item = bool>) -> String {
@@ -37,9 +36,8 @@ impl Default for AVeryLikely {
 
 impl PredictionModel for AVeryLikely {
   type Token = ABToken;
-  type Distribution = ABDistribution;
 
-  fn predict_next(&self) -> Self::Distribution {
+  fn predict_next(&self) -> impl Distribution<Token = ABToken> {
     self.model.predict_next()
   }
 

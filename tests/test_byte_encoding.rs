@@ -55,7 +55,7 @@ impl AsciiDistribution {
   }
 }
 
-impl Distribution for AsciiDistribution {
+impl Distribution for &AsciiDistribution {
   type Token = AsciiToken;
 
   fn iter_impl(&self) -> impl Iterator<Item = Sample<AsciiToken>> {
@@ -95,10 +95,9 @@ struct AsciiPredictionModel {
 
 impl PredictionModel for AsciiPredictionModel {
   type Token = AsciiToken;
-  type Distribution = AsciiDistribution;
 
-  fn predict_next(&self) -> Self::Distribution {
-    self.distr.clone()
+  fn predict_next(&self) -> impl Distribution<Token = AsciiToken> {
+    &self.distr
   }
 }
 

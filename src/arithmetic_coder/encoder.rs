@@ -48,10 +48,12 @@ where
       return self.finalize(pending_middle_zooms);
     };
 
-    let distr = self.model.predict_next();
-    self.model.advance(token.clone());
+    let sample = {
+      let distr = self.model.predict_next();
+      distr.p(token.clone())
+    };
+    self.model.advance(token);
 
-    let sample = distr.p(token);
     debug_assert_ne!(sample.p, Fixed32::zero());
 
     let result = self.zoomer.refine(sample);

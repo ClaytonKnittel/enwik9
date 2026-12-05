@@ -122,9 +122,8 @@ pub struct UniformPredictionModel {}
 
 impl PredictionModel for UniformPredictionModel {
   type Token = ABToken;
-  type Distribution = ABDistribution;
 
-  fn predict_next(&self) -> Self::Distribution {
+  fn predict_next(&self) -> impl Distribution<Token = ABToken> {
     ABDistribution::new(EnumTable::from_fn(|token| {
       let p = Fixed32::one() / 3;
       match token {
@@ -143,9 +142,8 @@ pub struct AFixedProbability {
 
 impl PredictionModel for AFixedProbability {
   type Token = ABToken;
-  type Distribution = ABDistribution;
 
-  fn predict_next(&self) -> Self::Distribution {
+  fn predict_next(&self) -> impl Distribution<Token = ABToken> {
     // We can't have the very unlikely elements have actual zero probability,
     // in case we encounter them. 4e is large enough to survive rounding
     // errors.

@@ -110,6 +110,27 @@ where
   }
 }
 
+impl<'a, I, M> Decoder<'a, I, M>
+where
+  I: Iterator<Item = bool>,
+  M: PredictionModel,
+{
+  fn next_token(&mut self) -> CumulativeSample<M::Token> {
+    let distr = self.model.predict_next();
+    let z = self.z.z();
+
+    let lo = self.zoomer.lo();
+    let w = self.zoomer.hi() - self.zoomer.lo();
+    distr
+      .iter()
+      .find(|sample| {
+        let end = lo + w * sample.range.end();
+        z < end
+      })
+      .unwrap()
+  }
+}
+
 impl<'a, I, M> Iterator for Decoder<'a, I, M>
 where
   I: Iterator<Item = bool>,
@@ -118,19 +139,7 @@ where
   type Item = M::Token;
 
   fn next(&mut self) -> Option<Self::Item> {
-    let distr = self.model.predict_next();
-    let z = self.z.z();
-
-    let lo = self.zoomer.lo();
-    let w = self.zoomer.hi() - self.zoomer.lo();
-    let CumulativeSample { range, token } = distr
-      .iter()
-      .find(|sample| {
-        let end = lo + w * sample.range.end();
-        z < end
-      })
-      .unwrap();
-
+    let CumulativeSample { range, token } = self.next_token();
     if token == Token::end() {
       return None;
     }

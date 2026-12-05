@@ -1,6 +1,7 @@
 use std::{
   fs::File,
   io::{BufReader, BufWriter, Read, Write},
+  process::exit,
 };
 
 use enwik9::{
@@ -57,7 +58,7 @@ impl ByteDistribution {
   }
 }
 
-impl Distribution for ByteDistribution {
+impl Distribution for &ByteDistribution {
   type Token = ByteToken;
 
   fn iter_impl(&self) -> impl Iterator<Item = Sample<ByteToken>> {
@@ -97,10 +98,9 @@ struct BytePredictionModel {
 
 impl PredictionModel for BytePredictionModel {
   type Token = ByteToken;
-  type Distribution = ByteDistribution;
 
-  fn predict_next(&self) -> Self::Distribution {
-    self.distr.clone()
+  fn predict_next(&self) -> impl Distribution<Token = ByteToken> {
+    &self.distr
   }
 }
 
@@ -115,14 +115,11 @@ struct Args {
   output: String,
 }
 
-#[cfg(not(minsize))]
 fn usage() -> ! {
-  use std::process::exit;
   eprintln!("Usage: --(de)?compress <input_file> <output_file>");
   exit(-1);
 }
 
-#[cfg(not(minsize))]
 fn parse_args() -> Args {
   use itertools::Itertools;
 
@@ -143,22 +140,6 @@ fn parse_args() -> Args {
     },
     input: args[2].clone(),
     output: args[3].clone(),
-  }
-}
-
-#[cfg(minsize)]
-fn parse_args() -> Args {
-  let mut args = std::env::args();
-  args.next();
-  let mode = args.next().unwrap();
-  Args {
-    mode: if mode == "--compress" {
-      Mode::Compress
-    } else {
-      Mode::Decompress
-    },
-    input: args.next().unwrap(),
-    output: args.next().unwrap(),
   }
 }
 
