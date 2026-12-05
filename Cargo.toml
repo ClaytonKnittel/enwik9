@@ -4,10 +4,11 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-cknittel-util = { git = "https://github.com/ClaytonKnittel/cknittel-util.git", rev = "c7478e2b006daf48347c0aea51c16862ce80c75a" }
+cknittel-util = { git = "https://github.com/ClaytonKnittel/cknittel-util.git", rev = "f12934d00817a72571ab2a15df0f325f40008769" }
 
 [dev-dependencies]
 enum-table = "4.0.0"
 googletest = "0.14.4"
 itertools = "0.15.0"
+rand = "0.10.4"
 rstest = "0.29.1"

@@ -121,8 +121,16 @@ where
     let distr = self.model.predict_next();
     let z = self.z.z();
 
-    let CumulativeSample { range, token } =
-      distr.iter().find(|sample| z < sample.range.end()).unwrap();
+    let lo = self.zoomer.lo();
+    let w = self.zoomer.hi() - self.zoomer.lo();
+    let CumulativeSample { range, token } = distr
+      .iter()
+      .find(|sample| {
+        let end = lo + w * sample.range.end();
+        z < end
+      })
+      .unwrap();
+
     if token == Token::end() {
       return None;
     }

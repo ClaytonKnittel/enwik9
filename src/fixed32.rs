@@ -1,6 +1,7 @@
-#[cfg(any(debug_assertions, test))]
-use std::fmt::Debug;
-use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Sub, SubAssign};
+use std::{
+  fmt::Debug,
+  ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Sub, SubAssign},
+};
 
 use cknittel_util::debug_assert_le;
 
@@ -33,6 +34,14 @@ impl Fixed32 {
   pub const fn quarter() -> Self {
     Self {
       encoding: Self::ONE / 4,
+    }
+  }
+
+  pub fn frac(num: u64, denom: u64) -> Self {
+    debug_assert_le!(num, denom);
+    let n = num * Self::ONE as u64;
+    Self {
+      encoding: (n / denom) as u32,
     }
   }
 
@@ -155,7 +164,6 @@ impl DivAssign<u32> for Fixed32 {
   }
 }
 
-#[cfg(any(debug_assertions, test))]
 impl Debug for Fixed32 {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     write!(f, "{}", self.encoding as f64 / Self::ONE as f64)

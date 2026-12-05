@@ -1,3 +1,5 @@
+use cknittel_util::debug_assert_lt;
+
 use crate::{distribution::SampleRange, fixed32::Fixed32};
 
 pub struct Zoomer {
@@ -34,6 +36,7 @@ impl Zoomer {
     let w = hi - lo;
     self.lo = lo + w * sample.c;
     self.hi = lo + w * sample.end();
+    debug_assert_lt!(self.lo, self.hi);
 
     self.left_right_zoom()
   }

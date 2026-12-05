@@ -1,10 +1,48 @@
+use std::fmt::Debug;
+
 use enum_table::{EnumTable, Enumerable};
 use enwik9::{
+  arithmetic_coder::ArithmeticCoder,
   distribution::{CumulativeSample, Distribution, Sample, SampleRange},
   fixed32::Fixed32,
   prediction_model::PredictionModel,
   token::Token,
 };
+use googletest::prelude::*;
+use itertools::Itertools;
+
+fn expect_roundtrip_impl<M, F>(tokens: impl IntoIterator<Item = M::Token>, mut create_model_fn: F)
+where
+  M: PredictionModel,
+  M::Token: Debug,
+  F: FnMut() -> M,
+{
+  let tokens = tokens.into_iter().collect_vec();
+
+  let mut encoder = create_model_fn();
+  let encoding = encoder.encode(tokens.iter().cloned());
+
+  let mut decoder = create_model_fn();
+  let decoded = decoder.decode(encoding).collect_vec();
+
+  expect_that!(decoded, container_eq(tokens));
+}
+
+pub fn expect_roundtrip<M>(tokens: impl IntoIterator<Item = M::Token>)
+where
+  M: PredictionModel + Default,
+  M::Token: Debug,
+{
+  expect_roundtrip_impl(tokens, M::default);
+}
+
+pub fn expect_roundtrip_with_prototype<M>(tokens: impl IntoIterator<Item = M::Token>, model: &M)
+where
+  M: PredictionModel + Clone,
+  M::Token: Debug,
+{
+  expect_roundtrip_impl(tokens, || model.clone());
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Enumerable)]
 pub enum ABToken {
@@ -109,12 +147,15 @@ impl PredictionModel for AFixedProbability {
   type Distribution = ABDistribution;
 
   fn predict_next(&self) -> Self::Distribution {
-    let mut table = EnumTable::from_elem(Fixed32::zero());
+    // We can't have the very unlikely elements have actual zero probability,
+    // in case we encounter them. 4e is large enough to survive rounding
+    // errors.
+    let mut table = EnumTable::from_elem(4 * Fixed32::epsilon());
     if self.length == 0 {
-      table[ABToken::End] = Fixed32::one();
+      table[ABToken::End] = Fixed32::one() - 8 * Fixed32::epsilon();
     } else {
       table[ABToken::A] = self.p_a;
-      table[ABToken::B] = Fixed32::one() - self.p_a;
+      table[ABToken::B] = Fixed32::one() - self.p_a - 4 * Fixed32::epsilon();
     }
 
     ABDistribution::new(table)

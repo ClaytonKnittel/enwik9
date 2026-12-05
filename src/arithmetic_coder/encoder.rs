@@ -61,14 +61,14 @@ where
   fn do_left_right_zoom(
     &mut self,
     result: LeftRightZoomResult,
-    pending_middle_zooms: usize,
+    total_pending_middle_zooms: usize,
   ) -> Option<bool> {
     match result {
       LeftRightZoomResult::Zoom { right } => {
-        if pending_middle_zooms > 0 {
+        if total_pending_middle_zooms > 0 {
           self.state = EncoderState::BackfillMiddleZooms {
             bit: !right,
-            remaining: pending_middle_zooms,
+            remaining: total_pending_middle_zooms,
           };
         } else {
           self.state = EncoderState::LeftRightZoom;
@@ -77,7 +77,7 @@ where
       }
       LeftRightZoomResult::Done {
         pending_middle_zooms,
-      } => self.read_next_token(pending_middle_zooms),
+      } => self.read_next_token(total_pending_middle_zooms + pending_middle_zooms),
     }
   }
 
