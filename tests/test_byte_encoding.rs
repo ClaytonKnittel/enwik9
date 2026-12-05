@@ -2,7 +2,7 @@ use std::fmt::Debug;
 
 use cknittel_util::debug_assert_le;
 use enwik9::{
-  distribution::{CumulativeSample, Distribution, Sample},
+  distribution::{Distribution, Sample, SampleRange},
   fixed32::Fixed32,
   prediction_model::PredictionModel,
   token::Token,
@@ -74,7 +74,7 @@ impl Distribution for AsciiDistribution {
       })
   }
 
-  fn p(&self, token: AsciiToken) -> CumulativeSample<AsciiToken> {
+  fn p(&self, token: AsciiToken) -> SampleRange {
     let v = self.buffer[token.byte as usize];
     let c = if token.byte > 0 {
       self.buffer[token.byte as usize - 1]
@@ -84,10 +84,7 @@ impl Distribution for AsciiDistribution {
 
     let c = Fixed32::frac(c as u64, self.total() as u64);
     let p = Fixed32::frac(v as u64, self.total() as u64) - c;
-    CumulativeSample {
-      token,
-      range: enwik9::distribution::SampleRange { c, p },
-    }
+    SampleRange { c, p }
   }
 }
 

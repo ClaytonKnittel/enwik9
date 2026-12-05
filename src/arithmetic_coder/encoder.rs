@@ -52,9 +52,9 @@ where
     self.model.advance(token.clone());
 
     let sample = distr.p(token);
-    debug_assert_ne!(sample.range.p, Fixed32::zero());
+    debug_assert_ne!(sample.p, Fixed32::zero());
 
-    let result = self.zoomer.refine(sample.range);
+    let result = self.zoomer.refine(sample);
     self.do_left_right_zoom(result, pending_middle_zooms)
   }
 

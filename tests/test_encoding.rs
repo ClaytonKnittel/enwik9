@@ -1,11 +1,8 @@
-use std::fmt::Debug;
-
 use cknittel_util::debug_assert_ge;
 use enwik9::{
   arithmetic_coder::ArithmeticCoder, fixed32::Fixed32, prediction_model::PredictionModel,
 };
 use googletest::prelude::*;
-use itertools::Itertools;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 
 use crate::test_util::{

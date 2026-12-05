@@ -26,7 +26,7 @@ pub trait Distribution {
 
   fn iter_impl(&self) -> impl Iterator<Item = Sample<Self::Token>>;
 
-  fn p(&self, token: Self::Token) -> CumulativeSample<Self::Token>;
+  fn p(&self, token: Self::Token) -> SampleRange;
 
   fn iter(&self) -> impl Iterator<Item = CumulativeSample<Self::Token>> {
     self.iter_impl().scan(Fixed32::zero(), |c, sample| {

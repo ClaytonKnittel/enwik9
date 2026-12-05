@@ -1,3 +1,5 @@
+#![allow(unused)]
+
 use std::fmt::Debug;
 
 use enum_table::{EnumTable, Enumerable};
@@ -100,7 +102,7 @@ impl Distribution for ABDistribution {
       })
   }
 
-  fn p(&self, token: ABToken) -> CumulativeSample<ABToken> {
+  fn p(&self, token: ABToken) -> SampleRange {
     let v = self.buckets[token];
     let i = token.variant_index();
 
@@ -111,10 +113,7 @@ impl Distribution for ABDistribution {
       (c, v - c)
     };
 
-    CumulativeSample {
-      token,
-      range: SampleRange { c, p },
-    }
+    SampleRange { c, p }
   }
 }
 
