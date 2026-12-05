@@ -1,4 +1,6 @@
-pub trait Token: Clone + Eq {
+use std::fmt::Debug;
+
+pub trait Token: Clone + Eq + Debug {
   fn end() -> Self;
 }
 

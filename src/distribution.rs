@@ -10,6 +10,12 @@ pub struct SampleRange {
   pub p: Fixed32,
 }
 
+impl SampleRange {
+  pub fn end(&self) -> Fixed32 {
+    self.c + self.p
+  }
+}
+
 pub struct CumulativeSample<T> {
   pub token: T,
   pub range: SampleRange,

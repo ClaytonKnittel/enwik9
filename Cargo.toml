@@ -9,4 +9,5 @@ cknittel-util = { git = "https://github.com/ClaytonKnittel/cknittel-util.git", r
 [dev-dependencies]
 enum-table = "4.0.0"
 googletest = "0.14.4"
+itertools = "0.15.0"
 rstest = "0.29.1"

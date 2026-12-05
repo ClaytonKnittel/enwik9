@@ -32,16 +32,16 @@ impl Zoomer {
     let hi = self.hi;
 
     let w = hi - lo;
-    self.hi = lo + w * (sample.c + sample.p);
-    self.lo += w * sample.c;
+    self.lo = lo + w * sample.c;
+    self.hi = lo + w * sample.end();
 
     self.left_right_zoom()
   }
 
   #[must_use]
   pub fn left_right_zoom(&mut self) -> LeftRightZoomResult {
-    let lo = self.lo;
-    let hi = self.hi;
+    let mut lo = self.lo;
+    let mut hi = self.hi;
 
     if lo > Fixed32::half() || hi < Fixed32::half() {
       let high = lo > Fixed32::half();
@@ -53,10 +53,13 @@ impl Zoomer {
 
     let mut pending_middle_zooms = 0;
     while lo > Fixed32::quarter() && hi < 3 * Fixed32::quarter() {
-      self.lo = 2 * (lo - Fixed32::quarter());
-      self.hi = 2 * (hi - Fixed32::quarter());
+      lo = 2 * (lo - Fixed32::quarter());
+      hi = 2 * (hi - Fixed32::quarter());
       pending_middle_zooms += 1;
     }
+
+    self.lo = lo;
+    self.hi = hi;
 
     LeftRightZoomResult::Done {
       pending_middle_zooms,

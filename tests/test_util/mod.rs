@@ -6,7 +6,7 @@ use enwik9::{
   token::Token,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq, Enumerable)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Enumerable)]
 pub enum ABToken {
   A,
   B,
@@ -52,7 +52,14 @@ impl Distribution for ABDistribution {
   type Token = ABToken;
 
   fn iter_impl(&self) -> impl Iterator<Item = Sample<ABToken>> {
-    self.buckets.iter().map(|(&token, &p)| Sample { token, p })
+    self
+      .buckets
+      .iter()
+      .scan(Fixed32::zero(), |c, (&token, &v)| {
+        let p = v - *c;
+        *c = v;
+        Some(Sample { token, p })
+      })
   }
 
   fn p(&self, token: ABToken) -> CumulativeSample<ABToken> {
@@ -73,6 +80,7 @@ impl Distribution for ABDistribution {
   }
 }
 
+#[derive(Default)]
 pub struct UniformPredictionModel {}
 
 impl PredictionModel for UniformPredictionModel {

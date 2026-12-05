@@ -10,7 +10,8 @@ pub struct Fixed32 {
 }
 
 impl Fixed32 {
-  const PRECISION: u32 = 31;
+  pub const PRECISION: u32 = 31;
+
   const ONE: u32 = 1u32 << Self::PRECISION;
 
   pub const fn zero() -> Self {
@@ -37,6 +38,11 @@ impl Fixed32 {
 
   pub const fn epsilon() -> Self {
     Self { encoding: 1 }
+  }
+
+  pub fn from_encoding(encoding: u32) -> Self {
+    debug_assert_le!(encoding, Self::ONE);
+    Self { encoding }
   }
 }
 
