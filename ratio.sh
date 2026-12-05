@@ -1,13 +1,14 @@
 #!/usr/bin/env sh
 set -eu
 
-BIN="./bazel-bin/src/main"
+TARGET="$(rustc --print host-tuple)"
+BIN="./target/$TARGET/release/enwik9"
 ARCHIVE="data/archive9.bhm"
 OUT="data/inflated.txt"
 ENWIK9="data/enwik9"
 
 # Build the compression binary
-bazel build --config=release //src:main
+cargo +nightly build --release --target=$TARGET --config minsize.toml
 
 if [ "$#" -eq 1 ] && [ "$1" = "--short" ]; then
   ENWIK9="data/enwik9-short"
@@ -36,7 +37,7 @@ time_cmd() {
 
 # Run compression and decompression
 echo "Compressing $ENWIK9 to $ARCHIVE"
-time_cmd "$BIN" --compress -i "$ENWIK9" -o "$ARCHIVE"
+time_cmd "$BIN" --compress "$ENWIK9" "$ARCHIVE"
 
 file_size_bytes() {
   if stat -c %s "$1" >/dev/null 2>&1; then
@@ -60,7 +61,7 @@ echo "Compression ratio: $ratio"
 
 echo ""
 echo "Inflating $ARCHIVE to $OUT"
-time_cmd "$BIN" --decompress -i "$ARCHIVE" -o "$OUT"
+time_cmd "$BIN" --decompress "$ARCHIVE" "$OUT"
 
 # Verify decompressed output matches expected output
 if ! cmp -s "$OUT" "$ENWIK9"; then

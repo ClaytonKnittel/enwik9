@@ -1,0 +1,17 @@
+[build]
+rustflags = [
+    "--cfg", "minsize",
+    "-Zunstable-options",
+    "-Cpanic=immediate-abort",
+]
+
+[unstable]
+build-std = ["std", "panic_abort"]
+build-std-features = ["optimize_for_size"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
