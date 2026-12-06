@@ -1,0 +1,70 @@
+use std::hint::black_box;
+
+use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
+use matmul::matrix::Matrix;
+use rand::{Rng, RngExt};
+
+fn random_matrix<const H: usize, const W: usize, R: Rng>(rng: &mut R) -> Matrix<H, W> {
+  Matrix::from_fn(|_| rng.random::<f32>())
+}
+
+fn random_square_matrix_mul_pair<const W: usize, R: Rng>(
+  rng: &mut R,
+) -> (Matrix<W, W>, Matrix<W, W>) {
+  (random_matrix(rng), random_matrix(rng))
+}
+
+fn bench_matmul(c: &mut Criterion) {
+  let mut rng = rand::rng();
+  c.bench_function("16_x_16", |b| {
+    b.iter_batched_ref(
+      || random_square_matrix_mul_pair::<16, _>(&mut rng),
+      |(lhs, rhs)| {
+        let result = lhs * rhs;
+        black_box(result);
+      },
+      BatchSize::SmallInput,
+    );
+  });
+
+  c.bench_function("64_x_64", |b| {
+    b.iter_batched_ref(
+      || random_square_matrix_mul_pair::<64, _>(&mut rng),
+      |(lhs, rhs)| {
+        let result = lhs * rhs;
+        black_box(result);
+      },
+      BatchSize::SmallInput,
+    );
+  });
+
+  c.bench_function("256_x_256", |b| {
+    b.iter_batched_ref(
+      || random_square_matrix_mul_pair::<256, _>(&mut rng),
+      |(lhs, rhs)| {
+        let result = lhs * rhs;
+        black_box(result);
+      },
+      BatchSize::SmallInput,
+    );
+  });
+
+  c.bench_function("256_x_192_x_256", |b| {
+    b.iter_batched_ref(
+      || {
+        (
+          random_matrix::<256, 192, _>(&mut rng),
+          random_matrix::<192, 256, _>(&mut rng),
+        )
+      },
+      |(lhs, rhs)| {
+        let result = lhs * rhs;
+        black_box(result);
+      },
+      BatchSize::SmallInput,
+    );
+  });
+}
+
+criterion_group!(benches, bench_matmul);
+criterion_main!(benches);

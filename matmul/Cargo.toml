@@ -6,4 +6,10 @@ edition = "2024"
 [dependencies]
 
 [dev-dependencies]
+criterion = "0.8.2"
 googletest = "0.14.4"
+rand = "0.10.4"
+
+[[bench]]
+name = "matmul"
+harness = false

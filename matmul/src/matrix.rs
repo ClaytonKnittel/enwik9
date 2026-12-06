@@ -51,12 +51,21 @@ impl<const H: usize, const W: usize> Matrix<H, W> {
     }
   }
 
-  fn visit_all_mut(&mut self) -> impl Iterator<Item = (&mut f32, Coord)> {
+  pub fn iter(&self) -> impl Iterator<Item = (Coord, f32)> {
+    self.elements.iter().enumerate().flat_map(|(r, row)| {
+      row
+        .iter()
+        .enumerate()
+        .map(move |(c, &v)| (Coord { r, c }, v))
+    })
+  }
+
+  pub fn iter_mut(&mut self) -> impl Iterator<Item = (Coord, &mut f32)> {
     self.elements.iter_mut().enumerate().flat_map(|(r, row)| {
       row
         .iter_mut()
         .enumerate()
-        .map(move |(c, v)| (v, Coord { r, c }))
+        .map(move |(c, v)| (Coord { r, c }, v))
     })
   }
 }
@@ -79,7 +88,7 @@ impl<const H: usize, const W: usize> Add for Matrix<H, W> {
 
 impl<const H: usize, const W: usize> AddAssign for Matrix<H, W> {
   fn add_assign(&mut self, rhs: Self) {
-    for (v, coord) in self.visit_all_mut() {
+    for (coord, v) in self.iter_mut() {
       *v += rhs[coord];
     }
   }
@@ -95,9 +104,29 @@ impl<const H: usize, const W: usize> Sub for Matrix<H, W> {
 
 impl<const H: usize, const W: usize> SubAssign for Matrix<H, W> {
   fn sub_assign(&mut self, rhs: Self) {
-    for (v, coord) in self.visit_all_mut() {
+    for (coord, v) in self.iter_mut() {
       *v -= rhs[coord];
     }
+  }
+}
+
+impl<const H: usize, const K: usize, const W: usize> Mul<&Matrix<K, W>> for &Matrix<H, K> {
+  type Output = Matrix<H, W>;
+
+  fn mul(self, rhs: &Matrix<K, W>) -> Self::Output {
+    Matrix::<H, W>::from_fn(|Coord { r, c }| {
+      (0..K)
+        .map(|k| self[Coord { r, c: k }] * rhs[Coord { r: k, c }])
+        .sum()
+    })
+  }
+}
+
+impl<const H: usize, const K: usize, const W: usize> Mul<&mut Matrix<K, W>> for &mut Matrix<H, K> {
+  type Output = Matrix<H, W>;
+
+  fn mul(self, rhs: &mut Matrix<K, W>) -> Self::Output {
+    &*self * &*rhs
   }
 }
 
@@ -105,11 +134,7 @@ impl<const H: usize, const K: usize, const W: usize> Mul<Matrix<K, W>> for Matri
   type Output = Matrix<H, W>;
 
   fn mul(self, rhs: Matrix<K, W>) -> Self::Output {
-    Matrix::<H, W>::from_fn(|Coord { r, c }| {
-      (0..K)
-        .map(|k| self[Coord { r, c: k }] * rhs[Coord { r: k, c }])
-        .sum()
-    })
+    &self * &rhs
   }
 }
 
