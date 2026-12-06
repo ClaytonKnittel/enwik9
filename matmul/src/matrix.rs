@@ -1,18 +1,22 @@
-use std::ops::{Add, AddAssign, Index, Sub, SubAssign};
+use std::{
+  fmt::Debug,
+  ops::{Add, AddAssign, Index, Mul, Sub, SubAssign},
+};
 
 #[derive(Clone, Copy, Debug)]
-struct Coord {
+pub struct Coord {
   r: usize,
   c: usize,
 }
 
-struct Matrix<const H: usize, const W: usize> {
+#[derive(Clone)]
+pub struct Matrix<const H: usize, const W: usize> {
   elements: [[f32; W]; H],
 }
 
 impl<const W: usize> Matrix<W, W> {
   pub fn identity() -> Self {
-    Self::construct_from_fn(|Coord { r, c }| (r == c) as u32 as f32)
+    Self::from_fn(|Coord { r, c }| (r == c) as u32 as f32)
   }
 }
 
@@ -22,10 +26,14 @@ impl<const H: usize, const W: usize> Matrix<H, W> {
   }
 
   pub fn zero() -> Self {
-    Self::construct_from_fn(|_| 0.)
+    Self::from_fn(|_| 0.)
   }
 
-  pub fn construct_from_fn<F: FnMut(Coord) -> f32>(mut f: F) -> Self {
+  pub fn new(elements: [[f32; W]; H]) -> Self {
+    Self { elements }
+  }
+
+  pub fn from_fn<F: FnMut(Coord) -> f32>(mut f: F) -> Self {
     let mut r = 0;
     Self {
       elements: [(); H].map(|_| {
@@ -65,7 +73,7 @@ impl<const H: usize, const W: usize> Add for Matrix<H, W> {
   type Output = Self;
 
   fn add(self, rhs: Self) -> Self {
-    Self::construct_from_fn(|coord| self[coord] + rhs[coord])
+    Self::from_fn(|coord| self[coord] + rhs[coord])
   }
 }
 
@@ -81,7 +89,7 @@ impl<const H: usize, const W: usize> Sub for Matrix<H, W> {
   type Output = Self;
 
   fn sub(self, rhs: Self) -> Self {
-    Self::construct_from_fn(|coord| self[coord] - rhs[coord])
+    Self::from_fn(|coord| self[coord] - rhs[coord])
   }
 }
 
@@ -93,37 +101,94 @@ impl<const H: usize, const W: usize> SubAssign for Matrix<H, W> {
   }
 }
 
+impl<const H: usize, const K: usize, const W: usize> Mul<Matrix<K, W>> for Matrix<H, K> {
+  type Output = Matrix<H, W>;
+
+  fn mul(self, rhs: Matrix<K, W>) -> Self::Output {
+    Matrix::<H, W>::from_fn(|Coord { r, c }| {
+      (0..K)
+        .map(|k| self[Coord { r, c: k }] * rhs[Coord { r: k, c }])
+        .sum()
+    })
+  }
+}
+
+impl<const H: usize, const W: usize> Debug for Matrix<H, W> {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    let width = Self::coords()
+      .map(|coord| format!("{}", self[coord]).len())
+      .max()
+      .unwrap();
+
+    for r in 0..H {
+      write!(f, "[")?;
+      for c in 0..W {
+        if c != 0 {
+          write!(f, ", ")?;
+        }
+        write!(f, "{:width$}", self[Coord { r, c }])?;
+      }
+      writeln!(f, "]")?;
+    }
+    Ok(())
+  }
+}
+
 #[cfg(test)]
 mod tests {
+  use std::borrow::Borrow;
+
   use googletest::prelude::*;
 
   use super::*;
 
-  fn expect_matrix_eq<const H: usize, const W: usize>(m1: &Matrix<H, W>, m2: &Matrix<H, W>) {
+  fn expect_matrix_eq<const H: usize, const W: usize>(
+    m1: impl Borrow<Matrix<H, W>>,
+    m2: impl Borrow<Matrix<H, W>>,
+  ) {
+    let m1 = m1.borrow();
+    let m2 = m2.borrow();
     for coord in Matrix::<H, W>::coords() {
-      expect_float_eq!(m1[coord], m2[coord], "Value mismatch at {coord:?}");
+      assert_that!(
+        m1[coord],
+        approx_eq(m2[coord]),
+        "Value mismatch at {coord:?}:\n{m1:?}\n!=\n\n{m2:?}"
+      );
     }
   }
 
   #[gtest]
-  fn test_itentity() {
-    let i1 = Matrix::<16, 16>::identity();
-    let i2 = Matrix::<16, 16>::identity();
-    expect_matrix_eq(&i1, &i2);
+  fn test_itentity_eq_self() {
+    type M = Matrix<16, 16>;
+    expect_matrix_eq(M::identity(), M::identity());
   }
 
   #[gtest]
-  fn test_add() {
-    let sum = Matrix::<16, 16>::identity() + Matrix::<16, 16>::identity();
-    let expected =
-      Matrix::<16, 16>::construct_from_fn(|Coord { r, c }| if r == c { 2. } else { 0. });
-    expect_matrix_eq(&sum, &expected);
+  fn test_add_identity() {
+    type M = Matrix<16, 16>;
+    let sum = M::identity() + M::identity();
+    let expected = M::from_fn(|Coord { r, c }| if r == c { 2.5 } else { 0. });
+    expect_matrix_eq(sum, expected);
   }
 
   #[gtest]
-  fn test_sub() {
-    let sum = Matrix::<16, 16>::identity() - Matrix::<16, 16>::identity();
-    let expected = Matrix::<16, 16>::zero();
-    expect_matrix_eq(&sum, &expected);
+  fn test_sub_identity() {
+    type M = Matrix<16, 16>;
+    expect_matrix_eq(M::identity() - M::identity(), M::zero());
+  }
+
+  #[gtest]
+  fn test_mul_identity() {
+    type M = Matrix<16, 16>;
+    expect_matrix_eq(M::identity() * M::identity(), M::identity());
+  }
+
+  #[gtest]
+  fn test_mul_inverse() {
+    type M = Matrix<2, 2>;
+
+    let a = M::new([[4., 3.], [1., 1.]]);
+    let a_inv = M::new([[1., -3.], [-1., 4.]]);
+    expect_matrix_eq(a * a_inv, M::identity());
   }
 }
