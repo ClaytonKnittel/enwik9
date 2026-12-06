@@ -1,4 +1,4 @@
-use proc_macro2::{Span, TokenStream};
+use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 use syn::{
   Data, DataStruct, DeriveInput, Error, Field, Type, Visibility, parse_macro_input,
