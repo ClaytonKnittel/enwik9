@@ -85,6 +85,9 @@ def benchmark_matmul(
 
 
 if __name__ == "__main__":
+    torch.set_num_threads(1)
+    torch.set_num_interop_threads(1)
+
     with torch.no_grad():
         benchmark_matmul(16)
         benchmark_matmul(64)
