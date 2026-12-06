@@ -167,7 +167,7 @@ mod tests {
   fn test_add_identity() {
     type M = Matrix<16, 16>;
     let sum = M::identity() + M::identity();
-    let expected = M::from_fn(|Coord { r, c }| if r == c { 2.5 } else { 0. });
+    let expected = M::from_fn(|Coord { r, c }| if r == c { 2. } else { 0. });
     expect_matrix_eq(sum, expected);
   }
 
@@ -190,5 +190,13 @@ mod tests {
     let a = M::new([[4., 3.], [1., 1.]]);
     let a_inv = M::new([[1., -3.], [-1., 4.]]);
     expect_matrix_eq(a * a_inv, M::identity());
+  }
+
+  #[gtest]
+  fn test_mul_assymetric() {
+    let a = Matrix::new([[1., 2., -3.], [4., -5., 6.]]);
+    let a_inv = Matrix::new([[1.], [-1.], [0.5]]);
+    let expected = Matrix::new([[-2.5], [12.]]);
+    expect_matrix_eq(a * a_inv, expected);
   }
 }
