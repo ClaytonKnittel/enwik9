@@ -1,16 +1,16 @@
 use std::hint::black_box;
 
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
-use matmul::matrix::Matrix;
+use matmul::matrix::{Matrix, RowMatrix};
 use rand::{Rng, RngExt};
 
-fn random_matrix<const H: usize, const W: usize, R: Rng>(rng: &mut R) -> Matrix<H, W> {
+fn random_matrix<const H: usize, const W: usize, R: Rng>(rng: &mut R) -> RowMatrix<H, W> {
   Matrix::from_fn(|_| rng.random::<f32>())
 }
 
 fn random_square_matrix_mul_pair<const W: usize, R: Rng>(
   rng: &mut R,
-) -> (Matrix<W, W>, Matrix<W, W>) {
+) -> (RowMatrix<W, W>, RowMatrix<W, W>) {
   (random_matrix(rng), random_matrix(rng))
 }
 

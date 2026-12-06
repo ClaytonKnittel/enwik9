@@ -3,7 +3,11 @@ name = "matmul"
 version = "0.1.0"
 edition = "2024"
 
+[workspace]
+members = ["index_derive"]
+
 [dependencies]
+index_derive = { path = "index_derive" }
 
 [dev-dependencies]
 criterion = "0.8.2"
