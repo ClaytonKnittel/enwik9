@@ -1,10 +1,12 @@
 use crate::{fixed32::Fixed32, token::Token};
 
+#[derive(Clone)]
 pub struct Sample<T> {
   pub token: T,
   pub p: Fixed32,
 }
 
+#[derive(Clone)]
 pub struct SampleRange {
   pub c: Fixed32,
   pub p: Fixed32,
