@@ -4,4 +4,5 @@ pub mod distribution;
 pub mod fixed32;
 pub mod iter_bits;
 pub mod prediction_model;
+pub mod simple_predictor;
 pub mod token;
