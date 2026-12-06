@@ -1,5 +1,7 @@
 use std::iter::{Chain, Cycle, Once};
 
+use cknittel_util::debug_assert_ge;
+
 use crate::{
   arithmetic_coder::zoomer::{LeftRightZoomResult, Zoomer},
   distribution::{CumulativeSample, Distribution, SampleRange},
@@ -121,6 +123,7 @@ where
 
     let lo = self.zoomer.lo();
     let w = self.zoomer.hi() - self.zoomer.lo();
+    debug_assert_ge!(w, Fixed32::quarter());
     distr
       .iter()
       .find(|sample| {
