@@ -45,7 +45,7 @@ where
     Self {
       elements: [(); H].enumerate_map(|r, _| {
         [(); W].enumerate_map(|c, _| {
-          let i = I::from_memory_coord(MemoryCoord { r, c }).to_coord();
+          let i = I::to_logical(MemoryCoord { r, c });
           elements[i.r][i.c]
         })
       }),
@@ -55,12 +55,8 @@ where
 
   pub fn from_fn<F: FnMut(LogicalCoord) -> f32>(mut f: F) -> Self {
     Self {
-      elements: [(); H].enumerate_map(|r, _| {
-        [(); W].enumerate_map(|c, _| {
-          let i = I::from_memory_coord(MemoryCoord { r, c });
-          f(i.into())
-        })
-      }),
+      elements: [(); H]
+        .enumerate_map(|r, _| [(); W].enumerate_map(|c, _| f(I::to_logical(MemoryCoord { r, c })))),
       _phony: PhantomData,
     }
   }
@@ -70,7 +66,7 @@ where
       row
         .iter()
         .enumerate()
-        .map(move |(c, &v)| (I::from_memory_coord(MemoryCoord { r, c }).into(), v))
+        .map(move |(c, &v)| (I::to_logical(MemoryCoord { r, c }), v))
     })
   }
 
@@ -79,7 +75,7 @@ where
       row
         .iter_mut()
         .enumerate()
-        .map(move |(c, v)| (I::from_memory_coord(MemoryCoord { r, c }).into(), v))
+        .map(move |(c, v)| (I::to_logical(MemoryCoord { r, c }), v))
     })
   }
 }
@@ -88,7 +84,7 @@ impl<const H: usize, const W: usize, I: Indexer> Index<LogicalCoord> for Matrix<
   type Output = f32;
 
   fn index(&self, coord: LogicalCoord) -> &Self::Output {
-    let i = I::from_coord(coord).to_memory_coord();
+    let i = I::to_raw(coord);
     &self.elements[i.r][i.c]
   }
 }
