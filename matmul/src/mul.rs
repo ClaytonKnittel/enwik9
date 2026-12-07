@@ -1,3 +1,5 @@
+use cknittel_util::debug_assert_lt;
+
 use crate::{
   array::ArrayDim,
   index::{Indexer, LogicalCoord, MemoryIndex, TransposeOf},
@@ -12,6 +14,9 @@ const BASIC_BLOCK_SZ_FOR_OUT: usize = BASIC_BLOCK_SZ - (BASIC_BLOCK_W - BASIC_BL
 pub struct LhsIndexer;
 impl Indexer for LhsIndexer {
   fn to_raw(coord: LogicalCoord, dim: ArrayDim) -> MemoryIndex {
+    debug_assert_lt!(coord.r, dim.h);
+    debug_assert_lt!(coord.c, dim.w);
+
     const W: usize = BASIC_BLOCK_W;
     debug_assert!(dim.w.is_multiple_of(W));
     debug_assert!(dim.h.is_multiple_of(W));
@@ -22,6 +27,8 @@ impl Indexer for LhsIndexer {
   }
 
   fn to_logical(i: MemoryIndex, dim: ArrayDim) -> LogicalCoord {
+    debug_assert_lt!(i.0, dim.w * dim.h);
+
     const W: usize = BASIC_BLOCK_W;
     debug_assert!(dim.w.is_multiple_of(W));
     debug_assert!(dim.h.is_multiple_of(W));
@@ -217,6 +224,19 @@ mod tests {
 
     let lhs = random_matrix::<32, 128, _, _>(&mut rng);
     let rhs = random_matrix::<128, 96, _, _>(&mut rng);
+
+    let expected: Matrix<_, _, RowMajorIndex> = mul_naive(&lhs, &rhs);
+    let p = lhs * rhs;
+
+    expect_matrix_eq(p, expected);
+  }
+
+  #[gtest]
+  fn test_mul_256_x_192_x_128() {
+    let mut rng = StdRng::seed_from_u64(0x19040290_93184019);
+
+    let lhs = random_matrix::<256, 192, _, _>(&mut rng);
+    let rhs = random_matrix::<192, 128, _, _>(&mut rng);
 
     let expected: Matrix<_, _, RowMajorIndex> = mul_naive(&lhs, &rhs);
     let p = lhs * rhs;

@@ -37,12 +37,12 @@ where
         r: coord.c,
         c: coord.r,
       },
-      dim,
+      ArrayDim { w: dim.h, h: dim.w },
     )
   }
 
   fn to_logical(coord: MemoryIndex, dim: ArrayDim) -> LogicalCoord {
-    let LogicalCoord { r, c } = I::to_logical(coord, dim);
+    let LogicalCoord { r, c } = I::to_logical(coord, ArrayDim { w: dim.h, h: dim.w });
     LogicalCoord { r: c, c: r }
   }
 }
