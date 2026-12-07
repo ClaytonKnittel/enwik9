@@ -1,6 +1,6 @@
 use crate::{
   array::ArrayDim,
-  index::{ColMajorIndex, Indexer, LogicalCoord, MemoryIndex, RowMajorIndex, TransposeOf},
+  index::{Indexer, LogicalCoord, MemoryIndex, TransposeOf},
   matrix::Matrix,
 };
 
@@ -92,7 +92,7 @@ pub fn mul<const H: usize, const K: usize, const W: usize>(
           r: outer_r,
           c: outer_c,
         },
-        lhs_dim,
+        rhs_dim,
       );
       let out_i = LhsIndexer::to_raw(
         LogicalCoord {
@@ -127,7 +127,7 @@ mod tests {
   use rand::{Rng, RngExt, SeedableRng, rngs::StdRng};
   use std::borrow::Borrow;
 
-  use crate::index::{Indexer, LogicalCoord};
+  use crate::index::{Indexer, LogicalCoord, RowMajorIndex};
 
   use super::*;
 
