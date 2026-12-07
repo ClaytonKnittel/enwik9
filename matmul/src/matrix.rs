@@ -1,12 +1,12 @@
 use std::{
   fmt::Debug,
-  marker::PhantomData,
   ops::{Add, AddAssign, Index, Mul, Sub, SubAssign},
 };
 
-use cknittel_util::array_enumerate_map::ArrayEnumerateMap;
-
-use crate::index::{ColMajorIndex, Indexer, LogicalCoord, MemoryCoord, RowMajorIndex};
+use crate::{
+  array::Array2D,
+  index::{ColMajorIndex, Indexer, LogicalCoord, RowMajorIndex},
+};
 
 type LhsIndexer = RowMajorIndex;
 type RhsIndexer = ColMajorIndex;
@@ -16,8 +16,13 @@ pub type ColMatrix<const H: usize, const W: usize> = Matrix<H, W, ColMajorIndex>
 
 #[derive(Clone)]
 pub struct Matrix<const H: usize, const W: usize, I> {
-  elements: [[f32; W]; H],
-  _phony: PhantomData<I>,
+  elements: Array2D<f32, H, W, I>,
+}
+
+impl<const H: usize, const W: usize, I> Matrix<H, W, I> {
+  fn coords() -> impl Iterator<Item = LogicalCoord> {
+    (0..H).flat_map(|r| (0..W).map(move |c| LogicalCoord { r, c }))
+  }
 }
 
 impl<const W: usize, I> Matrix<W, W, I>
@@ -33,50 +38,22 @@ impl<const H: usize, const W: usize, I> Matrix<H, W, I>
 where
   I: Indexer,
 {
-  fn coords() -> impl Iterator<Item = LogicalCoord> {
-    (0..H).flat_map(|r| (0..W).map(move |c| LogicalCoord { r, c }))
-  }
-
   pub fn zero() -> Self {
     Self::from_fn(|_| 0.)
   }
 
   pub fn new(elements: [[f32; W]; H]) -> Self {
-    Self {
-      elements: [(); H].enumerate_map(|r, _| {
-        [(); W].enumerate_map(|c, _| {
-          let i = I::to_logical(MemoryCoord { r, c });
-          elements[i.r][i.c]
-        })
-      }),
-      _phony: PhantomData,
-    }
+    Self::from_fn(|LogicalCoord { r, c }| elements[r][c])
   }
 
-  pub fn from_fn<F: FnMut(LogicalCoord) -> f32>(mut f: F) -> Self {
+  pub fn from_fn<F: FnMut(LogicalCoord) -> f32>(f: F) -> Self {
     Self {
-      elements: [(); H]
-        .enumerate_map(|r, _| [(); W].enumerate_map(|c, _| f(I::to_logical(MemoryCoord { r, c })))),
-      _phony: PhantomData,
+      elements: Array2D::from_fn(f),
     }
   }
 
   pub fn iter(&self) -> impl Iterator<Item = (LogicalCoord, f32)> {
-    self.elements.iter().enumerate().flat_map(|(r, row)| {
-      row
-        .iter()
-        .enumerate()
-        .map(move |(c, &v)| (I::to_logical(MemoryCoord { r, c }), v))
-    })
-  }
-
-  pub fn iter_mut(&mut self) -> impl Iterator<Item = (LogicalCoord, &mut f32)> {
-    self.elements.iter_mut().enumerate().flat_map(|(r, row)| {
-      row
-        .iter_mut()
-        .enumerate()
-        .map(move |(c, v)| (I::to_logical(MemoryCoord { r, c }), v))
-    })
+    self.elements.iter().map(|(coord, &v)| (coord, v))
   }
 }
 
@@ -84,8 +61,7 @@ impl<const H: usize, const W: usize, I: Indexer> Index<LogicalCoord> for Matrix<
   type Output = f32;
 
   fn index(&self, coord: LogicalCoord) -> &Self::Output {
-    let i = I::to_raw(coord);
-    &self.elements[i.r][i.c]
+    &self.elements[coord]
   }
 }
 
@@ -99,7 +75,7 @@ impl<const H: usize, const W: usize, I: Indexer> Add for Matrix<H, W, I> {
 
 impl<const H: usize, const W: usize, I: Indexer> AddAssign for Matrix<H, W, I> {
   fn add_assign(&mut self, rhs: Self) {
-    for (coord, v) in self.iter_mut() {
+    for (coord, v) in self.elements.iter_mut() {
       *v += rhs[coord];
     }
   }
@@ -115,7 +91,7 @@ impl<const H: usize, const W: usize, I: Indexer> Sub for Matrix<H, W, I> {
 
 impl<const H: usize, const W: usize, I: Indexer> SubAssign for Matrix<H, W, I> {
   fn sub_assign(&mut self, rhs: Self) {
-    for (coord, v) in self.iter_mut() {
+    for (coord, v) in self.elements.iter_mut() {
       *v -= rhs[coord];
     }
   }
@@ -235,7 +211,7 @@ mod tests {
   #[gtest]
   fn test_mul_assymetric() {
     let a = Matrix::new([[1., 2., -3.], [4., -5., 6.]]);
-    let a_inv = ColMatrix::new([[1.], [-1.], [0.5]]);
+    let a_inv = Matrix::new([[1.], [-1.], [0.5]]);
     let expected = Matrix::new([[-2.5], [12.]]);
     expect_matrix_eq(a * a_inv, expected);
   }

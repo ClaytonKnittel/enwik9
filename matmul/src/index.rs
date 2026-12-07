@@ -1,3 +1,5 @@
+use crate::array::ArrayDim;
+
 #[derive(Clone, Copy, Debug)]
 pub struct LogicalCoord {
   pub r: usize,
@@ -5,14 +7,11 @@ pub struct LogicalCoord {
 }
 
 #[derive(Clone, Copy)]
-pub struct MemoryCoord {
-  pub r: usize,
-  pub c: usize,
-}
+pub struct MemoryIndex(pub usize);
 
 pub trait Indexer: Clone + Copy {
-  fn to_raw(coord: LogicalCoord) -> MemoryCoord;
-  fn to_logical(coord: MemoryCoord) -> LogicalCoord;
+  fn to_raw(coord: LogicalCoord, dim: ArrayDim) -> MemoryIndex;
+  fn to_logical(coord: MemoryIndex, dim: ArrayDim) -> LogicalCoord;
 }
 
 #[derive(Clone, Copy)]
@@ -22,17 +21,14 @@ pub struct RowMajorIndex {
 }
 
 impl Indexer for RowMajorIndex {
-  fn to_raw(coord: LogicalCoord) -> MemoryCoord {
-    MemoryCoord {
-      r: coord.r,
-      c: coord.c,
-    }
+  fn to_raw(coord: LogicalCoord, dim: ArrayDim) -> MemoryIndex {
+    MemoryIndex(coord.r * dim.w + coord.c)
   }
 
-  fn to_logical(coord: MemoryCoord) -> LogicalCoord {
+  fn to_logical(i: MemoryIndex, dim: ArrayDim) -> LogicalCoord {
     LogicalCoord {
-      r: coord.r,
-      c: coord.c,
+      r: i.0 / dim.w,
+      c: i.0 % dim.w,
     }
   }
 }
@@ -44,17 +40,14 @@ pub struct ColMajorIndex {
 }
 
 impl Indexer for ColMajorIndex {
-  fn to_raw(coord: LogicalCoord) -> MemoryCoord {
-    MemoryCoord {
-      r: coord.c,
-      c: coord.r,
-    }
+  fn to_raw(coord: LogicalCoord, dim: ArrayDim) -> MemoryIndex {
+    MemoryIndex(coord.c * dim.h + coord.r)
   }
 
-  fn to_logical(coord: MemoryCoord) -> LogicalCoord {
+  fn to_logical(i: MemoryIndex, dim: ArrayDim) -> LogicalCoord {
     LogicalCoord {
-      r: coord.c,
-      c: coord.r,
+      r: i.0 % dim.h,
+      c: i.0 / dim.h,
     }
   }
 }

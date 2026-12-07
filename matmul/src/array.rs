@@ -1,3 +1,139 @@
-pub struct Array2D<T, const H: usize, const W: usize> {
-  array: [[T; W]; H],
+use std::{
+  alloc::{Layout, alloc, dealloc},
+  marker::PhantomData,
+  ops::{Index, IndexMut},
+  slice,
+};
+
+use crate::index::{Indexer, LogicalCoord, MemoryIndex};
+
+pub struct ArrayDim {
+  pub w: usize,
+  pub h: usize,
+}
+
+#[derive(Clone)]
+pub struct Array2D<T, const H: usize, const W: usize, I> {
+  array: *mut T,
+  _phony: PhantomData<I>,
+}
+
+impl<T, const H: usize, const W: usize, I> Array2D<T, H, W, I> {
+  pub const fn dim() -> ArrayDim {
+    ArrayDim { w: W, h: H }
+  }
+
+  fn layout() -> Layout {
+    Layout::array::<T>(H * W).unwrap()
+  }
+}
+
+impl<T, const H: usize, const W: usize, I> Array2D<T, H, W, I>
+where
+  I: Indexer,
+{
+  pub fn from_fn<F: FnMut(LogicalCoord) -> T>(mut f: F) -> Self {
+    let array = unsafe { alloc(Self::layout()) as *mut T };
+
+    for i in 0..H * W {
+      let coord = I::to_logical(MemoryIndex(i), Self::dim());
+      let v = f(coord);
+      unsafe {
+        array.add(i).write(v);
+      }
+    }
+
+    Self {
+      array,
+      _phony: PhantomData,
+    }
+  }
+
+  fn slice(&self) -> &[T] {
+    unsafe { slice::from_raw_parts(self.array, H * W) }
+  }
+
+  fn slice_mut(&mut self) -> &mut [T] {
+    unsafe { slice::from_raw_parts_mut(self.array, H * W) }
+  }
+
+  fn at(&self, i: MemoryIndex) -> &T {
+    &self.slice()[i.0]
+  }
+
+  fn at_mut(&mut self, i: MemoryIndex) -> &mut T {
+    &mut self.slice_mut()[i.0]
+  }
+
+  pub fn iter(&self) -> impl Iterator<Item = (LogicalCoord, &T)> {
+    self
+      .slice()
+      .iter()
+      .enumerate()
+      .map(|(i, v)| (I::to_logical(MemoryIndex(i), Self::dim()), v))
+  }
+
+  pub fn iter_mut(&mut self) -> impl Iterator<Item = (LogicalCoord, &mut T)> {
+    self
+      .slice_mut()
+      .iter_mut()
+      .enumerate()
+      .map(|(i, v)| (I::to_logical(MemoryIndex(i), Self::dim()), v))
+  }
+}
+
+impl<T, const H: usize, const W: usize, I> Drop for Array2D<T, H, W, I> {
+  fn drop(&mut self) {
+    for i in 0..H * W {
+      unsafe {
+        self.array.add(i).drop_in_place();
+      }
+    }
+    unsafe {
+      dealloc(self.array as *mut u8, Self::layout());
+    }
+  }
+}
+
+impl<T, const H: usize, const W: usize, I> Index<LogicalCoord> for Array2D<T, H, W, I>
+where
+  I: Indexer,
+{
+  type Output = T;
+
+  fn index(&self, index: LogicalCoord) -> &Self::Output {
+    let i = I::to_raw(index, Self::dim());
+    self.at(i)
+  }
+}
+
+impl<T, const H: usize, const W: usize, I> IndexMut<LogicalCoord> for Array2D<T, H, W, I>
+where
+  I: Indexer,
+{
+  fn index_mut(&mut self, index: LogicalCoord) -> &mut Self::Output {
+    let i = I::to_raw(index, Self::dim());
+    self.at_mut(i)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use crate::index::RowMajorIndex;
+  use googletest::prelude::*;
+
+  use super::*;
+
+  #[gtest]
+  fn test_u32() {
+    let array =
+      Array2D::<u32, 2, 3, RowMajorIndex>::from_fn(|LogicalCoord { r, c }| (10 * r + c) as u32);
+
+    expect_eq!(array[LogicalCoord { r: 0, c: 0 }], 0);
+    expect_eq!(array[LogicalCoord { r: 0, c: 1 }], 1);
+    expect_eq!(array[LogicalCoord { r: 0, c: 2 }], 2);
+    expect_eq!(array[LogicalCoord { r: 1, c: 0 }], 10);
+    expect_eq!(array[LogicalCoord { r: 1, c: 1 }], 11);
+    expect_eq!(array[LogicalCoord { r: 1, c: 2 }], 12);
+  }
 }
