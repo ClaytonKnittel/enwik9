@@ -1,16 +1,21 @@
 use std::hint::black_box;
 
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
-use matmul::matrix::{Matrix, RowMatrix};
+use matmul::{
+  index::Indexer,
+  matrix::{ColMatrix, Matrix, RowMatrix},
+};
 use rand::{Rng, RngExt};
 
-fn random_matrix<const H: usize, const W: usize, R: Rng>(rng: &mut R) -> RowMatrix<H, W> {
+fn random_matrix<const H: usize, const W: usize, I: Indexer, R: Rng>(
+  rng: &mut R,
+) -> Matrix<H, W, I> {
   Matrix::from_fn(|_| rng.random::<f32>())
 }
 
 fn random_square_matrix_mul_pair<const W: usize, R: Rng>(
   rng: &mut R,
-) -> (RowMatrix<W, W>, RowMatrix<W, W>) {
+) -> (RowMatrix<W, W>, ColMatrix<W, W>) {
   (random_matrix(rng), random_matrix(rng))
 }
 
@@ -53,8 +58,8 @@ fn bench_matmul(c: &mut Criterion) {
     b.iter_batched_ref(
       || {
         (
-          random_matrix::<256, 192, _>(&mut rng),
-          random_matrix::<192, 256, _>(&mut rng),
+          random_matrix::<256, 192, _, _>(&mut rng),
+          random_matrix::<192, 256, _, _>(&mut rng),
         )
       },
       |(lhs, rhs)| {

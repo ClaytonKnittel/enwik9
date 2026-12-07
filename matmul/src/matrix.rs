@@ -4,12 +4,13 @@ use std::{
   ops::{Add, AddAssign, Index, Mul, Sub, SubAssign},
 };
 
-use crate::index::{Indexer, LogicalCoord, MemoryCoord, RowMajorIndex};
+use crate::index::{ColMajorIndex, Indexer, LogicalCoord, MemoryCoord, RowMajorIndex};
 
 type LhsIndexer = RowMajorIndex;
-type RhsIndexer = RowMajorIndex;
+type RhsIndexer = ColMajorIndex;
 
 pub type RowMatrix<const H: usize, const W: usize> = Matrix<H, W, RowMajorIndex>;
+pub type ColMatrix<const H: usize, const W: usize> = Matrix<H, W, ColMajorIndex>;
 
 #[derive(Clone)]
 pub struct Matrix<const H: usize, const W: usize, I> {
@@ -39,8 +40,18 @@ where
   }
 
   pub fn new(elements: [[f32; W]; H]) -> Self {
+    let mut r = 0;
     Self {
-      elements,
+      elements: [(); H].map(|_| {
+        let mut c = 0;
+        let row = [(); W].map(|_| {
+          let i = I::from_memory_coord(MemoryCoord { r, c }).to_coord();
+          c += 1;
+          elements[i.r][i.c]
+        });
+        r += 1;
+        row
+      }),
       _phony: PhantomData,
     }
   }
@@ -130,7 +141,7 @@ impl<const H: usize, const K: usize, const W: usize> Mul<&Matrix<K, W, RhsIndexe
 {
   type Output = Matrix<H, W, LhsIndexer>;
 
-  fn mul(self, rhs: &Matrix<K, W, LhsIndexer>) -> Self::Output {
+  fn mul(self, rhs: &Matrix<K, W, RhsIndexer>) -> Self::Output {
     Matrix::from_fn(|LogicalCoord { r, c }| {
       (0..K)
         .map(|k| self[LogicalCoord { r, c: k }] * rhs[LogicalCoord { r: k, c }])
@@ -226,22 +237,20 @@ mod tests {
   #[gtest]
   fn test_mul_identity() {
     type M = RowMatrix<16, 16>;
-    expect_matrix_eq(M::identity() * M::identity(), M::identity());
+    expect_matrix_eq(M::identity() * ColMatrix::identity(), M::identity());
   }
 
   #[gtest]
   fn test_mul_inverse() {
-    type M = RowMatrix<2, 2>;
-
-    let a = M::new([[4., 3.], [1., 1.]]);
-    let a_inv = M::new([[1., -3.], [-1., 4.]]);
-    expect_matrix_eq(a * a_inv, M::identity());
+    let a = Matrix::new([[4., 3.], [1., 1.]]);
+    let a_inv = Matrix::new([[1., -3.], [-1., 4.]]);
+    expect_matrix_eq(a * a_inv, Matrix::identity());
   }
 
   #[gtest]
   fn test_mul_assymetric() {
     let a = Matrix::new([[1., 2., -3.], [4., -5., 6.]]);
-    let a_inv = Matrix::new([[1.], [-1.], [0.5]]);
+    let a_inv = ColMatrix::new([[1.], [-1.], [0.5]]);
     let expected = Matrix::new([[-2.5], [12.]]);
     expect_matrix_eq(a * a_inv, expected);
   }

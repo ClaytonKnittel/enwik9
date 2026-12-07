@@ -56,3 +56,25 @@ impl Indexer for RowMajorIndex {
     }
   }
 }
+
+#[derive(Clone, Copy, Indexer)]
+pub struct ColMajorIndex {
+  pub r: usize,
+  pub c: usize,
+}
+
+impl Indexer for ColMajorIndex {
+  fn from_coord(coord: LogicalCoord) -> Self {
+    Self {
+      r: coord.c,
+      c: coord.r,
+    }
+  }
+
+  fn to_coord(self) -> LogicalCoord {
+    LogicalCoord {
+      r: self.c,
+      c: self.r,
+    }
+  }
+}
