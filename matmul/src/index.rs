@@ -1,6 +1,8 @@
+use std::{marker::PhantomData, ops::Add};
+
 use crate::array::ArrayDim;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LogicalCoord {
   pub r: usize,
   pub c: usize,
@@ -9,17 +11,43 @@ pub struct LogicalCoord {
 #[derive(Clone, Copy)]
 pub struct MemoryIndex(pub usize);
 
-pub trait Indexer: Clone + Copy {
+impl Add<usize> for MemoryIndex {
+  type Output = Self;
+
+  fn add(self, rhs: usize) -> Self {
+    Self(self.0 + rhs)
+  }
+}
+
+pub trait Indexer {
   fn to_raw(coord: LogicalCoord, dim: ArrayDim) -> MemoryIndex;
   fn to_logical(coord: MemoryIndex, dim: ArrayDim) -> LogicalCoord;
 }
 
-#[derive(Clone, Copy)]
-pub struct RowMajorIndex {
-  pub r: usize,
-  pub c: usize,
+pub struct TransposeOf<I> {
+  _phantom: PhantomData<I>,
+}
+impl<I> Indexer for TransposeOf<I>
+where
+  I: Indexer,
+{
+  fn to_raw(coord: LogicalCoord, dim: ArrayDim) -> MemoryIndex {
+    I::to_raw(
+      LogicalCoord {
+        r: coord.c,
+        c: coord.r,
+      },
+      dim,
+    )
+  }
+
+  fn to_logical(coord: MemoryIndex, dim: ArrayDim) -> LogicalCoord {
+    let LogicalCoord { r, c } = I::to_logical(coord, dim);
+    LogicalCoord { r: c, c: r }
+  }
 }
 
+pub struct RowMajorIndex;
 impl Indexer for RowMajorIndex {
   fn to_raw(coord: LogicalCoord, dim: ArrayDim) -> MemoryIndex {
     MemoryIndex(coord.r * dim.w + coord.c)
@@ -33,21 +61,4 @@ impl Indexer for RowMajorIndex {
   }
 }
 
-#[derive(Clone, Copy)]
-pub struct ColMajorIndex {
-  pub r: usize,
-  pub c: usize,
-}
-
-impl Indexer for ColMajorIndex {
-  fn to_raw(coord: LogicalCoord, dim: ArrayDim) -> MemoryIndex {
-    MemoryIndex(coord.c * dim.h + coord.r)
-  }
-
-  fn to_logical(i: MemoryIndex, dim: ArrayDim) -> LogicalCoord {
-    LogicalCoord {
-      r: i.0 % dim.h,
-      c: i.0 / dim.h,
-    }
-  }
-}
+pub type ColMajorIndex = TransposeOf<RowMajorIndex>;

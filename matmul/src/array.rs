@@ -7,6 +7,7 @@ use std::{
 
 use crate::index::{Indexer, LogicalCoord, MemoryIndex};
 
+#[derive(Clone, Copy)]
 pub struct ArrayDim {
   pub w: usize,
   pub h: usize,
@@ -57,12 +58,20 @@ where
     unsafe { slice::from_raw_parts_mut(self.array, H * W) }
   }
 
-  fn at(&self, i: MemoryIndex) -> &T {
+  pub fn at(&self, i: MemoryIndex) -> &T {
     &self.slice()[i.0]
   }
 
-  fn at_mut(&mut self, i: MemoryIndex) -> &mut T {
+  pub fn at_mut(&mut self, i: MemoryIndex) -> &mut T {
     &mut self.slice_mut()[i.0]
+  }
+
+  pub fn slice_of<const N: usize>(&self, i: MemoryIndex) -> &[T; N] {
+    self.slice()[i.0..].first_chunk::<N>().unwrap()
+  }
+
+  pub fn slice_of_mut<const N: usize>(&mut self, i: MemoryIndex) -> &mut [T; N] {
+    self.slice_mut()[i.0..].first_chunk_mut::<N>().unwrap()
   }
 
   pub fn iter(&self) -> impl Iterator<Item = (LogicalCoord, &T)> {
@@ -84,9 +93,11 @@ where
 
 impl<T, const H: usize, const W: usize, I> Drop for Array2D<T, H, W, I> {
   fn drop(&mut self) {
-    for i in 0..H * W {
-      unsafe {
-        self.array.add(i).drop_in_place();
+    if core::mem::needs_drop::<T>() {
+      for i in 0..H * W {
+        unsafe {
+          self.array.add(i).drop_in_place();
+        }
       }
     }
     unsafe {

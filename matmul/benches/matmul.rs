@@ -3,7 +3,8 @@ use std::hint::black_box;
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
 use matmul::{
   index::Indexer,
-  matrix::{ColMatrix, Matrix, RowMatrix},
+  matrix::Matrix,
+  mul::{LhsMatrix, RhsMatrix},
 };
 use rand::{Rng, RngExt};
 
@@ -15,7 +16,7 @@ fn random_matrix<const H: usize, const W: usize, I: Indexer, R: Rng>(
 
 fn random_square_matrix_mul_pair<const W: usize, R: Rng>(
   rng: &mut R,
-) -> (RowMatrix<W, W>, ColMatrix<W, W>) {
+) -> (LhsMatrix<W, W>, RhsMatrix<W, W>) {
   (random_matrix(rng), random_matrix(rng))
 }
 
