@@ -1,6 +1,6 @@
 use std::hint::black_box;
 
-use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
+use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
 use matmul::{
   index::Indexer,
   matrix::{ColMatrix, Matrix, RowMatrix},
@@ -21,7 +21,11 @@ fn random_square_matrix_mul_pair<const W: usize, R: Rng>(
 
 fn bench_matmul(c: &mut Criterion) {
   let mut rng = rand::rng();
-  c.bench_function("16_x_16", |b| {
+  let mut group = c.benchmark_group("matmul");
+
+  group.throughput(Throughput::Elements(1));
+
+  group.bench_function("16_x_16", |b| {
     b.iter_batched_ref(
       || random_square_matrix_mul_pair::<16, _>(&mut rng),
       |(lhs, rhs)| {
@@ -32,7 +36,7 @@ fn bench_matmul(c: &mut Criterion) {
     );
   });
 
-  c.bench_function("64_x_64", |b| {
+  group.bench_function("64_x_64", |b| {
     b.iter_batched_ref(
       || random_square_matrix_mul_pair::<64, _>(&mut rng),
       |(lhs, rhs)| {
@@ -43,7 +47,7 @@ fn bench_matmul(c: &mut Criterion) {
     );
   });
 
-  c.bench_function("256_x_256", |b| {
+  group.bench_function("256_x_256", |b| {
     b.iter_batched_ref(
       || random_square_matrix_mul_pair::<256, _>(&mut rng),
       |(lhs, rhs)| {
@@ -54,7 +58,7 @@ fn bench_matmul(c: &mut Criterion) {
     );
   });
 
-  c.bench_function("256_x_192_x_256", |b| {
+  group.bench_function("256_x_192_x_256", |b| {
     b.iter_batched_ref(
       || {
         (
