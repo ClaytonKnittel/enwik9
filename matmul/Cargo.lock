@@ -105,6 +105,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cknittel-util"
+version = "0.1.0"
+source = "git+https://github.com/ClaytonKnittel/cknittel-util.git?rev=042fe00180122fd26ee895ea805a6ad4b01c8fb3#042fe00180122fd26ee895ea805a6ad4b01c8fb3"
+dependencies = [
+ "util-impl",
+]
+
+[[package]]
 name = "clap"
 version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -331,6 +339,7 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 name = "matmul"
 version = "0.1.0"
 dependencies = [
+ "cknittel-util",
  "criterion",
  "googletest",
  "index_derive",
@@ -599,6 +608,14 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "util-impl"
+version = "0.1.0"
+source = "git+https://github.com/ClaytonKnittel/cknittel-util.git?rev=042fe00180122fd26ee895ea805a6ad4b01c8fb3#042fe00180122fd26ee895ea805a6ad4b01c8fb3"
+dependencies = [
+ "num-traits",
+]
 
 [[package]]
 name = "walkdir"

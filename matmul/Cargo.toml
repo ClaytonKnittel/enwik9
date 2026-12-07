@@ -7,6 +7,7 @@ edition = "2024"
 members = ["index_derive"]
 
 [dependencies]
+cknittel-util = { git = "https://github.com/ClaytonKnittel/cknittel-util.git", rev = "042fe00180122fd26ee895ea805a6ad4b01c8fb3" }
 index_derive = { path = "index_derive" }
 
 [dev-dependencies]

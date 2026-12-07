@@ -37,7 +37,7 @@ dependencies = [
 [[package]]
 name = "cknittel-util"
 version = "0.1.0"
-source = "git+https://github.com/ClaytonKnittel/cknittel-util.git?rev=f12934d00817a72571ab2a15df0f325f40008769#f12934d00817a72571ab2a15df0f325f40008769"
+source = "git+https://github.com/ClaytonKnittel/cknittel-util.git?rev=042fe00180122fd26ee895ea805a6ad4b01c8fb3#042fe00180122fd26ee895ea805a6ad4b01c8fb3"
 dependencies = [
  "util-impl",
 ]
@@ -433,7 +433,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 [[package]]
 name = "util-impl"
 version = "0.1.0"
-source = "git+https://github.com/ClaytonKnittel/cknittel-util.git?rev=f12934d00817a72571ab2a15df0f325f40008769#f12934d00817a72571ab2a15df0f325f40008769"
+source = "git+https://github.com/ClaytonKnittel/cknittel-util.git?rev=042fe00180122fd26ee895ea805a6ad4b01c8fb3#042fe00180122fd26ee895ea805a6ad4b01c8fb3"
 dependencies = [
  "num-traits",
 ]

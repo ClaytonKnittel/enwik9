@@ -4,6 +4,8 @@ use std::{
   ops::{Add, AddAssign, Index, Mul, Sub, SubAssign},
 };
 
+use cknittel_util::array_enumerate_map::ArrayEnumerateMap;
+
 use crate::index::{ColMajorIndex, Indexer, LogicalCoord, MemoryCoord, RowMajorIndex};
 
 type LhsIndexer = RowMajorIndex;
@@ -40,37 +42,24 @@ where
   }
 
   pub fn new(elements: [[f32; W]; H]) -> Self {
-    let mut r = 0;
     Self {
-      elements: [(); H].map(|_| {
-        let mut c = 0;
-        let row = [(); W].map(|_| {
+      elements: [(); H].enumerate_map(|r, _| {
+        [(); W].enumerate_map(|c, _| {
           let i = I::from_memory_coord(MemoryCoord { r, c }).to_coord();
-          c += 1;
           elements[i.r][i.c]
-        });
-        r += 1;
-        row
+        })
       }),
       _phony: PhantomData,
     }
   }
 
   pub fn from_fn<F: FnMut(LogicalCoord) -> f32>(mut f: F) -> Self {
-    let mut r = 0;
     Self {
-      elements: [(); H].map(|_| {
-        let mut c = 0;
-        let row = [(); W].map(|_| {
+      elements: [(); H].enumerate_map(|r, _| {
+        [(); W].enumerate_map(|c, _| {
           let i = I::from_memory_coord(MemoryCoord { r, c });
-          let val = f(i.into());
-          c += 1;
-          val
-        });
-
-        r += 1;
-
-        row
+          f(i.into())
+        })
       }),
       _phony: PhantomData,
     }
