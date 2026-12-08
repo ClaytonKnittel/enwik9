@@ -6,7 +6,7 @@ use std::{
 use crate::{
   array::Array2D,
   index::{Indexer, LogicalCoord},
-  mul::{LhsMatrix, RhsMatrix},
+  mul::{LhsMatrix, RhsMatrix, mul},
 };
 
 #[derive(Clone)]
@@ -110,11 +110,9 @@ impl<const H: usize, const K: usize, const W: usize> Mul<&RhsMatrix<K, W>> for &
   type Output = LhsMatrix<H, W>;
 
   fn mul(self, rhs: &RhsMatrix<K, W>) -> Self::Output {
-    Matrix::from_fn(|LogicalCoord { r, c }| {
-      (0..K)
-        .map(|k| self[LogicalCoord { r, c: k }] * rhs[LogicalCoord { r: k, c }])
-        .sum()
-    })
+    let mut out = Matrix::from_fn(|_| 0.);
+    mul(self, rhs, &mut out);
+    out
   }
 }
 

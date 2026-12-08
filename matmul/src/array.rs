@@ -67,7 +67,14 @@ where
   }
 
   pub fn slice_of<const N: usize>(&self, i: MemoryIndex) -> &[T; N] {
-    self.slice()[i.0..].first_chunk::<N>().unwrap()
+    self.slice()[i.0..].first_chunk::<N>().unwrap_or_else(|| {
+      panic!(
+        "Out of bounds: [{}..{}] in slice of size {}",
+        i.0,
+        i.0 + N,
+        self.slice().len()
+      );
+    })
   }
 
   pub fn slice_of_mut<const N: usize>(&mut self, i: MemoryIndex) -> &mut [T; N] {

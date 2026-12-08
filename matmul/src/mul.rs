@@ -58,9 +58,9 @@ fn mul_basic_block(
 ) {
   for r in 0..BASIC_BLOCK_H {
     for c in 0..BASIC_BLOCK_H {
-      out[r * BASIC_BLOCK_H + c] = (0..BASIC_BLOCK_W)
+      out[r * BASIC_BLOCK_W + c] += (0..BASIC_BLOCK_W)
         .map(|k| lhs[r * BASIC_BLOCK_W + k] * rhs[c * BASIC_BLOCK_W + k])
-        .sum()
+        .sum::<f32>();
     }
   }
 }
@@ -74,54 +74,51 @@ pub fn mul<const H: usize, const K: usize, const W: usize>(
   debug_assert!(K.is_multiple_of(16));
   debug_assert!(W.is_multiple_of(16));
 
-  for r in 0..H {
-    for c in 0..W {
-      let coord = LogicalCoord { r, c };
-      out[coord] = 0.;
-    }
-  }
+  debug_assert!(out.array().iter().all(|(_, &v)| v == 0.));
 
   let lhs_dim = ArrayDim { h: H, w: K };
   let rhs_dim = ArrayDim { h: K, w: W };
   let out_dim = ArrayDim { h: H, w: W };
 
-  for outer_r in (0..H).step_by(BASIC_BLOCK_H) {
-    for outer_c in (0..W).step_by(BASIC_BLOCK_H) {
-      let lhs_i = LhsIndexer::to_raw(
-        LogicalCoord {
-          r: outer_r,
-          c: outer_c,
-        },
-        lhs_dim,
-      );
-      let rhs_i = RhsIndexer::to_raw(
-        LogicalCoord {
-          r: outer_r,
-          c: outer_c,
-        },
-        rhs_dim,
-      );
-      let out_i = LhsIndexer::to_raw(
-        LogicalCoord {
-          r: outer_r,
-          c: outer_c,
-        },
-        out_dim,
-      );
+  for outer_r in (0..H).step_by(BASIC_BLOCK_W) {
+    for outer_c in (0..W).step_by(BASIC_BLOCK_W) {
+      for outer_k in (0..K).step_by(BASIC_BLOCK_W) {
+        let lhs_i = LhsIndexer::to_raw(
+          LogicalCoord {
+            r: outer_r,
+            c: outer_k,
+          },
+          lhs_dim,
+        );
+        let rhs_i = RhsIndexer::to_raw(
+          LogicalCoord {
+            r: outer_k,
+            c: outer_c,
+          },
+          rhs_dim,
+        );
+        let out_i = LhsIndexer::to_raw(
+          LogicalCoord {
+            r: outer_r,
+            c: outer_c,
+          },
+          out_dim,
+        );
 
-      for bb_r in (0..BASIC_BLOCK_W).step_by(BASIC_BLOCK_H) {
-        for bb_c in (0..BASIC_BLOCK_W).step_by(BASIC_BLOCK_H) {
-          let bb_lhs = lhs
-            .array()
-            .slice_of::<BASIC_BLOCK_SZ>(lhs_i + bb_r * BASIC_BLOCK_SZ);
-          let bb_rhs = rhs
-            .array()
-            .slice_of::<BASIC_BLOCK_SZ>(rhs_i + bb_c * BASIC_BLOCK_SZ);
-          let bb_out = out.array_mut().slice_of_mut::<BASIC_BLOCK_SZ_FOR_OUT>(
-            out_i + bb_c * BASIC_BLOCK_H + bb_r * BASIC_BLOCK_SZ,
-          );
+        for bb_r in 0..BASIC_BLOCK_W / BASIC_BLOCK_H {
+          for bb_c in 0..BASIC_BLOCK_W / BASIC_BLOCK_H {
+            let bb_lhs = lhs
+              .array()
+              .slice_of::<BASIC_BLOCK_SZ>(lhs_i + bb_r * BASIC_BLOCK_SZ);
+            let bb_rhs = rhs
+              .array()
+              .slice_of::<BASIC_BLOCK_SZ>(rhs_i + bb_c * BASIC_BLOCK_SZ);
+            let bb_out = out.array_mut().slice_of_mut::<BASIC_BLOCK_SZ_FOR_OUT>(
+              out_i + bb_r * BASIC_BLOCK_SZ + bb_c * BASIC_BLOCK_H,
+            );
 
-          mul_basic_block(bb_lhs, bb_rhs, bb_out);
+            mul_basic_block(bb_lhs, bb_rhs, bb_out);
+          }
         }
       }
     }
@@ -174,8 +171,9 @@ mod tests {
 
   fn random_matrix<const H: usize, const W: usize, I: Indexer, R: Rng>(
     rng: &mut R,
-  ) -> Matrix<H, W, I> {
-    Matrix::from_fn(|_| rng.random::<f32>())
+  ) -> (Matrix<H, W, I>, Matrix<H, W, RowMajorIndex>) {
+    let inputs = [[(); W]; H].map(|row| row.map(|_| rng.random::<f32>()));
+    (Matrix::new(inputs), Matrix::new(inputs))
   }
 
   #[gtest]
@@ -205,42 +203,40 @@ mod tests {
     expect_equivalent((31, 63), 2047);
   }
 
-  #[gtest]
-  fn test_mul_64_x_64() {
-    let mut rng = StdRng::seed_from_u64(0x12439409_85938939);
+  fn do_matmul<const H: usize, const K: usize, const W: usize>(seed: u64) {
+    let mut rng = StdRng::seed_from_u64(seed);
 
-    let lhs = random_matrix::<64, 64, _, _>(&mut rng);
-    let rhs = random_matrix::<64, 64, _, _>(&mut rng);
+    let (lhs, lhs_expected) = random_matrix::<H, K, _, _>(&mut rng);
+    let (rhs, rhs_expected) = random_matrix::<K, W, _, _>(&mut rng);
 
-    let expected: Matrix<_, _, RowMajorIndex> = mul_naive(&lhs, &rhs);
+    let expected: Matrix<_, _, RowMajorIndex> = mul_naive(&lhs_expected, &rhs_expected);
     let p = lhs * rhs;
 
     expect_matrix_eq(p, expected);
+  }
+
+  #[gtest]
+  fn test_mul_16_x_16() {
+    do_matmul::<16, 16, 16>(0x10293847_abcdef01);
+  }
+
+  #[gtest]
+  fn test_mul_32_x_32() {
+    do_matmul::<32, 32, 32>(0x1234abcd_9876fedc);
+  }
+
+  #[gtest]
+  fn test_mul_64_x_64() {
+    do_matmul::<64, 64, 64>(0x12439409_85938939);
   }
 
   #[gtest]
   fn test_mul_32_x_128_x_96() {
-    let mut rng = StdRng::seed_from_u64(0xad0be00b_b87d8238);
-
-    let lhs = random_matrix::<32, 128, _, _>(&mut rng);
-    let rhs = random_matrix::<128, 96, _, _>(&mut rng);
-
-    let expected: Matrix<_, _, RowMajorIndex> = mul_naive(&lhs, &rhs);
-    let p = lhs * rhs;
-
-    expect_matrix_eq(p, expected);
+    do_matmul::<32, 128, 96>(0xad0be00b_b87d8238);
   }
 
   #[gtest]
   fn test_mul_256_x_192_x_128() {
-    let mut rng = StdRng::seed_from_u64(0x19040290_93184019);
-
-    let lhs = random_matrix::<256, 192, _, _>(&mut rng);
-    let rhs = random_matrix::<192, 128, _, _>(&mut rng);
-
-    let expected: Matrix<_, _, RowMajorIndex> = mul_naive(&lhs, &rhs);
-    let p = lhs * rhs;
-
-    expect_matrix_eq(p, expected);
+    do_matmul::<256, 192, 128>(0x19040290_93184019);
   }
 }
