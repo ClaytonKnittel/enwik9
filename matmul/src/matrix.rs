@@ -180,13 +180,13 @@ mod tests {
 
   #[gtest]
   fn test_itentity_eq_self() {
-    type M = LhsMatrix<16, 16>;
+    type M = LhsMatrix<64, 64>;
     expect_matrix_eq(M::identity(), M::identity());
   }
 
   #[gtest]
   fn test_add_identity() {
-    type M = LhsMatrix<16, 16>;
+    type M = LhsMatrix<64, 64>;
     let sum = M::identity() + M::identity();
     let expected = M::from_fn(|LogicalCoord { r, c }| if r == c { 2. } else { 0. });
     expect_matrix_eq(sum, expected);
@@ -194,13 +194,13 @@ mod tests {
 
   #[gtest]
   fn test_sub_identity() {
-    type M = LhsMatrix<16, 16>;
+    type M = LhsMatrix<64, 64>;
     expect_matrix_eq(M::identity() - M::identity(), M::zero());
   }
 
   #[gtest]
   fn test_mul_identity() {
-    type M = LhsMatrix<16, 16>;
+    type M = LhsMatrix<64, 64>;
     expect_matrix_eq(M::identity() * RhsMatrix::identity(), M::identity());
   }
 

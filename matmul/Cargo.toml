@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-cknittel-util = { git = "https://github.com/ClaytonKnittel/cknittel-util.git", rev = "042fe00180122fd26ee895ea805a6ad4b01c8fb3" }
+cknittel-util = { git = "https://github.com/ClaytonKnittel/cknittel-util.git", rev = "80d31e8920c533ec102510774105e6d0215d8605" }
 
 [dev-dependencies]
 criterion = "0.8.2"

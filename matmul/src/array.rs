@@ -5,6 +5,8 @@ use std::{
   slice,
 };
 
+use cknittel_util::array_slice_of::ArraySliceOf;
+
 use crate::index::{Indexer, LogicalCoord, MemoryIndex};
 
 #[derive(Clone, Copy)]
@@ -67,31 +69,11 @@ where
   }
 
   pub fn slice_of<const N: usize>(&self, i: MemoryIndex) -> &[T; N] {
-    if cfg!(debug_assertions) {
-      self.slice()[i.0..].first_chunk::<N>().unwrap()
-    } else {
-      unsafe {
-        self
-          .slice()
-          .get_unchecked(i.0..)
-          .first_chunk::<N>()
-          .unwrap_unchecked()
-      }
-    }
+    self.slice().slice_of::<N>(i.0)
   }
 
   pub fn slice_of_mut<const N: usize>(&mut self, i: MemoryIndex) -> &mut [T; N] {
-    if cfg!(debug_assertions) {
-      self.slice_mut()[i.0..].first_chunk_mut::<N>().unwrap()
-    } else {
-      unsafe {
-        self
-          .slice_mut()
-          .get_unchecked_mut(i.0..)
-          .first_chunk_mut::<N>()
-          .unwrap_unchecked()
-      }
-    }
+    self.slice_mut().slice_of_mut::<N>(i.0)
   }
 
   pub fn iter(&self) -> impl Iterator<Item = (LogicalCoord, &T)> {
