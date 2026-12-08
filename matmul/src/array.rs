@@ -67,18 +67,31 @@ where
   }
 
   pub fn slice_of<const N: usize>(&self, i: MemoryIndex) -> &[T; N] {
-    self.slice()[i.0..].first_chunk::<N>().unwrap_or_else(|| {
-      panic!(
-        "Out of bounds: [{}..{}] in slice of size {}",
-        i.0,
-        i.0 + N,
-        self.slice().len()
-      );
-    })
+    if cfg!(debug_assertions) {
+      self.slice()[i.0..].first_chunk::<N>().unwrap()
+    } else {
+      unsafe {
+        self
+          .slice()
+          .get_unchecked(i.0..)
+          .first_chunk::<N>()
+          .unwrap_unchecked()
+      }
+    }
   }
 
   pub fn slice_of_mut<const N: usize>(&mut self, i: MemoryIndex) -> &mut [T; N] {
-    self.slice_mut()[i.0..].first_chunk_mut::<N>().unwrap()
+    if cfg!(debug_assertions) {
+      self.slice_mut()[i.0..].first_chunk_mut::<N>().unwrap()
+    } else {
+      unsafe {
+        self
+          .slice_mut()
+          .get_unchecked_mut(i.0..)
+          .first_chunk_mut::<N>()
+          .unwrap_unchecked()
+      }
+    }
   }
 
   pub fn iter(&self) -> impl Iterator<Item = (LogicalCoord, &T)> {
