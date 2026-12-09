@@ -16,22 +16,26 @@ pub struct ArrayDim {
 }
 
 #[derive(Clone)]
-pub struct Array2D<T, const H: usize, const W: usize, I> {
+pub struct Array2D<T, const H: usize, const W: usize, const ALIGN: usize, I> {
   array: *mut T,
   _phony: PhantomData<I>,
 }
 
-impl<T, const H: usize, const W: usize, I> Array2D<T, H, W, I> {
+impl<T, const H: usize, const W: usize, const ALIGN: usize, I> Array2D<T, H, W, ALIGN, I> {
   pub const fn dim() -> ArrayDim {
     ArrayDim { w: W, h: H }
   }
 
   fn layout() -> Layout {
-    Layout::array::<T>(H * W).unwrap()
+    Layout::from_size_align(
+      H * W * std::mem::size_of::<T>(),
+      std::mem::align_of::<T>().max(ALIGN),
+    )
+    .unwrap()
   }
 }
 
-impl<T, const H: usize, const W: usize, I> Array2D<T, H, W, I>
+impl<T, const H: usize, const W: usize, const ALIGN: usize, I> Array2D<T, H, W, ALIGN, I>
 where
   I: Indexer,
 {
@@ -93,7 +97,7 @@ where
   }
 }
 
-impl<T, const H: usize, const W: usize, I> Drop for Array2D<T, H, W, I> {
+impl<T, const H: usize, const W: usize, const ALIGN: usize, I> Drop for Array2D<T, H, W, ALIGN, I> {
   fn drop(&mut self) {
     if core::mem::needs_drop::<T>() {
       for i in 0..H * W {
@@ -108,7 +112,8 @@ impl<T, const H: usize, const W: usize, I> Drop for Array2D<T, H, W, I> {
   }
 }
 
-impl<T, const H: usize, const W: usize, I> Index<LogicalCoord> for Array2D<T, H, W, I>
+impl<T, const H: usize, const W: usize, const ALIGN: usize, I> Index<LogicalCoord>
+  for Array2D<T, H, W, ALIGN, I>
 where
   I: Indexer,
 {
@@ -120,7 +125,8 @@ where
   }
 }
 
-impl<T, const H: usize, const W: usize, I> IndexMut<LogicalCoord> for Array2D<T, H, W, I>
+impl<T, const H: usize, const W: usize, const ALIGN: usize, I> IndexMut<LogicalCoord>
+  for Array2D<T, H, W, ALIGN, I>
 where
   I: Indexer,
 {
@@ -140,7 +146,7 @@ mod tests {
   #[gtest]
   fn test_u32() {
     let array =
-      Array2D::<u32, 2, 3, RowMajorIndex>::from_fn(|LogicalCoord { r, c }| (10 * r + c) as u32);
+      Array2D::<u32, 2, 3, 8, RowMajorIndex>::from_fn(|LogicalCoord { r, c }| (10 * r + c) as u32);
 
     expect_eq!(array[LogicalCoord { r: 0, c: 0 }], 0);
     expect_eq!(array[LogicalCoord { r: 0, c: 1 }], 1);

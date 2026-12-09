@@ -4,12 +4,10 @@ use crate::{
   array::ArrayDim,
   index::{Indexer, LogicalCoord, MemoryIndex, TransposeOf},
   matrix::Matrix,
+  micro_kernel_avx::{
+    MICRO_KERNEL_H, MICRO_KERNEL_SZ, MICRO_KERNEL_SZ_FOR_OUT, MICRO_KERNEL_W, mul_micro_kernel,
+  },
 };
-
-const MICRO_KERNEL_W: usize = 16;
-const MICRO_KERNEL_H: usize = 4;
-const MICRO_KERNEL_SZ: usize = MICRO_KERNEL_H * MICRO_KERNEL_W;
-const MICRO_KERNEL_SZ_FOR_OUT: usize = MICRO_KERNEL_SZ - (MICRO_KERNEL_W - MICRO_KERNEL_H);
 
 const BASIC_BLOCK_W: usize = MICRO_KERNEL_W;
 const BASIC_BLOCK_SZ: usize = BASIC_BLOCK_W * BASIC_BLOCK_W;
@@ -120,26 +118,6 @@ pub type RhsIndexer = TransposeOf<LhsIndexer>;
 
 pub type LhsMatrix<const H: usize, const W: usize> = Matrix<H, W, LhsIndexer>;
 pub type RhsMatrix<const H: usize, const W: usize> = Matrix<H, W, RhsIndexer>;
-
-fn mul_micro_kernel(
-  lhs: &[f32; MICRO_KERNEL_SZ],
-  rhs: &[f32; MICRO_KERNEL_SZ],
-  out: &mut [f32; MICRO_KERNEL_SZ_FOR_OUT],
-) {
-  for outer_k in 0..1 {
-    for r in 0..MICRO_KERNEL_H {
-      for c in 0..MICRO_KERNEL_H {
-        out[r * MICRO_KERNEL_W + c] += (0..MICRO_KERNEL_W)
-          .map(|k| {
-            let l = lhs[outer_k * MICRO_KERNEL_SZ + r * MICRO_KERNEL_W + k];
-            let r = rhs[outer_k * MICRO_KERNEL_SZ + c * MICRO_KERNEL_W + k];
-            l * r
-          })
-          .sum::<f32>();
-      }
-    }
-  }
-}
 
 /// This function actually multiplies 2 adjacent 16x16 basic blocks from `lhs`
 /// and `rhs` accumulated into one 16 x 16 basic block of `out`.

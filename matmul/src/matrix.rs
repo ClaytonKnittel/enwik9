@@ -9,9 +9,12 @@ use crate::{
   mul::{LhsMatrix, RhsMatrix, mul},
 };
 
+// Alignment required for _mm256_load_ps
+const MATRIX_ALIGN: usize = 32;
+
 #[derive(Clone)]
 pub struct Matrix<const H: usize, const W: usize, I> {
-  elements: Array2D<f32, H, W, I>,
+  elements: Array2D<f32, H, W, MATRIX_ALIGN, I>,
 }
 
 impl<const H: usize, const W: usize, I> Matrix<H, W, I> {
@@ -19,11 +22,11 @@ impl<const H: usize, const W: usize, I> Matrix<H, W, I> {
     (0..H).flat_map(|r| (0..W).map(move |c| LogicalCoord { r, c }))
   }
 
-  pub(crate) fn array(&self) -> &Array2D<f32, H, W, I> {
+  pub(crate) fn array(&self) -> &Array2D<f32, H, W, MATRIX_ALIGN, I> {
     &self.elements
   }
 
-  pub(crate) fn array_mut(&mut self) -> &mut Array2D<f32, H, W, I> {
+  pub(crate) fn array_mut(&mut self) -> &mut Array2D<f32, H, W, MATRIX_ALIGN, I> {
     &mut self.elements
   }
 }
