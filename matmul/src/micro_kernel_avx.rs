@@ -50,14 +50,16 @@ unsafe fn mul_micro_kernel_avx(
     let r23 = _mm256_hadd_ps(partial_dot_prods[2], partial_dot_prods[3]);
 
     let row_pair_sums = _mm256_hadd_ps(r01, r23);
-    let lo_row_sums = _mm256_castps256_ps128(row_pair_sums);
-    let hi_row_sums = _mm256_extractf128_ps::<1>(row_pair_sums);
-
-    let row_sums = _mm_add_ps(lo_row_sums, hi_row_sums);
 
     let out_ptr = out_ptr.add(row * MICRO_KERNEL_W);
     let out_vec = _mm_load_ps(out_ptr);
-    let out_vec = _mm_add_ps(row_sums, out_vec);
+
+    let lo_row_sums = _mm256_castps256_ps128(row_pair_sums);
+    let out_vec = _mm_add_ps(lo_row_sums, out_vec);
+
+    let hi_row_sums = _mm256_extractf128_ps::<1>(row_pair_sums);
+    let out_vec = _mm_add_ps(out_vec, hi_row_sums);
+
     _mm_store_ps(out_ptr, out_vec);
   }
 }
