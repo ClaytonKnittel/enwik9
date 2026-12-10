@@ -66,7 +66,7 @@ fn bench_matmul(c: &mut Criterion) {
         let result = lhs * rhs;
         black_box(result);
       },
-      BatchSize::SmallInput,
+      BatchSize::LargeInput,
     );
   });
 
@@ -77,7 +77,7 @@ fn bench_matmul(c: &mut Criterion) {
         let result = lhs * rhs;
         black_box(result);
       },
-      BatchSize::SmallInput,
+      BatchSize::LargeInput,
     );
   });
 
