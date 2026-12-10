@@ -72,10 +72,6 @@ where
     &mut self.slice_mut()[i.0]
   }
 
-  pub fn slice_of<const N: usize>(&self, i: MemoryIndex) -> &[T; N] {
-    self.slice().slice_of::<N>(i.0)
-  }
-
   pub fn slice_of_mut<const N: usize>(&mut self, i: MemoryIndex) -> &mut [T; N] {
     self.slice_mut().slice_of_mut::<N>(i.0)
   }
