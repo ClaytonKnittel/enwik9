@@ -147,13 +147,11 @@ mod tests {
   }
 
   #[gtest]
-  #[ignore]
   fn test_mul_16_x_16() {
     do_matmul::<16, 16, 16>(0x10293847_abcdef01);
   }
 
   #[gtest]
-  #[ignore]
   fn test_mul_32_x_32() {
     do_matmul::<32, 32, 32>(0x1234abcd_9876fedc);
   }
