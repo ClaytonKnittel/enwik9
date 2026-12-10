@@ -26,16 +26,16 @@ fn bench_matmul(c: &mut Criterion) {
 
   group.throughput(Throughput::Elements(1));
 
-  // group.bench_function("16_x_16", |b| {
-  //   b.iter_batched_ref(
-  //     || random_square_matrix_mul_pair::<16, _>(&mut rng),
-  //     |(lhs, rhs)| {
-  //       let result = lhs * rhs;
-  //       black_box(result);
-  //     },
-  //     BatchSize::SmallInput,
-  //   );
-  // });
+  group.bench_function("16_x_16", |b| {
+    b.iter_batched_ref(
+      || random_square_matrix_mul_pair::<16, _>(&mut rng),
+      |(lhs, rhs)| {
+        let result = lhs * rhs;
+        black_box(result);
+      },
+      BatchSize::SmallInput,
+    );
+  });
 
   group.bench_function("64_x_64", |b| {
     b.iter_batched_ref(
@@ -51,6 +51,28 @@ fn bench_matmul(c: &mut Criterion) {
   group.bench_function("256_x_256", |b| {
     b.iter_batched_ref(
       || random_square_matrix_mul_pair::<256, _>(&mut rng),
+      |(lhs, rhs)| {
+        let result = lhs * rhs;
+        black_box(result);
+      },
+      BatchSize::SmallInput,
+    );
+  });
+
+  group.bench_function("512_x_512", |b| {
+    b.iter_batched_ref(
+      || random_square_matrix_mul_pair::<512, _>(&mut rng),
+      |(lhs, rhs)| {
+        let result = lhs * rhs;
+        black_box(result);
+      },
+      BatchSize::SmallInput,
+    );
+  });
+
+  group.bench_function("1024_x_1024", |b| {
+    b.iter_batched_ref(
+      || random_square_matrix_mul_pair::<1024, _>(&mut rng),
       |(lhs, rhs)| {
         let result = lhs * rhs;
         black_box(result);
