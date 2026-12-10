@@ -110,7 +110,7 @@ impl<const H: usize, const W: usize, I: Indexer> SubAssign for Matrix<H, W, I> {
 }
 
 impl<const H: usize, const K: usize, const W: usize> Mul<&RhsMatrix<K, W>> for &LhsMatrix<H, K> {
-  type Output = LhsMatrix<H, W>;
+  type Output = RhsMatrix<H, W>;
 
   fn mul(self, rhs: &RhsMatrix<K, W>) -> Self::Output {
     let mut out = Matrix::from_fn(|_| 0.);
@@ -122,7 +122,7 @@ impl<const H: usize, const K: usize, const W: usize> Mul<&RhsMatrix<K, W>> for &
 impl<const H: usize, const K: usize, const W: usize> Mul<&mut RhsMatrix<K, W>>
   for &mut LhsMatrix<H, K>
 {
-  type Output = LhsMatrix<H, W>;
+  type Output = RhsMatrix<H, W>;
 
   fn mul(self, rhs: &mut RhsMatrix<K, W>) -> Self::Output {
     &*self * &*rhs
@@ -130,7 +130,7 @@ impl<const H: usize, const K: usize, const W: usize> Mul<&mut RhsMatrix<K, W>>
 }
 
 impl<const H: usize, const K: usize, const W: usize> Mul<RhsMatrix<K, W>> for LhsMatrix<H, K> {
-  type Output = LhsMatrix<H, W>;
+  type Output = RhsMatrix<H, W>;
 
   fn mul(self, rhs: RhsMatrix<K, W>) -> Self::Output {
     &self * &rhs
@@ -166,13 +166,13 @@ mod tests {
 
   use super::*;
 
-  fn expect_matrix_eq<const H: usize, const W: usize>(
-    m1: impl Borrow<LhsMatrix<H, W>>,
-    m2: impl Borrow<LhsMatrix<H, W>>,
+  fn expect_matrix_eq<const H: usize, const W: usize, I: Indexer>(
+    m1: impl Borrow<Matrix<H, W, I>>,
+    m2: impl Borrow<Matrix<H, W, I>>,
   ) {
     let m1 = m1.borrow();
     let m2 = m2.borrow();
-    for coord in LhsMatrix::<H, W>::coords() {
+    for coord in Matrix::<H, W, I>::coords() {
       assert_that!(
         m1[coord],
         approx_eq(m2[coord]),
@@ -204,7 +204,7 @@ mod tests {
   #[gtest]
   fn test_mul_identity() {
     type M = LhsMatrix<64, 64>;
-    expect_matrix_eq(M::identity() * RhsMatrix::identity(), M::identity());
+    expect_matrix_eq(M::identity() * RhsMatrix::identity(), Matrix::identity());
   }
 
   #[gtest]

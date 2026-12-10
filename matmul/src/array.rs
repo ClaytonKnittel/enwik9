@@ -56,11 +56,11 @@ where
     }
   }
 
-  fn slice(&self) -> &[T] {
+  pub fn slice(&self) -> &[T] {
     unsafe { slice::from_raw_parts(self.array, H * W) }
   }
 
-  fn slice_mut(&mut self) -> &mut [T] {
+  pub fn slice_mut(&mut self) -> &mut [T] {
     unsafe { slice::from_raw_parts_mut(self.array, H * W) }
   }
 
