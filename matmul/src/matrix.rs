@@ -114,7 +114,7 @@ impl<const H: usize, const K: usize, const W: usize> Mul<&RhsMatrix<K, W>> for &
 
   fn mul(self, rhs: &RhsMatrix<K, W>) -> Self::Output {
     let mut out = Matrix::from_fn(|_| 0.);
-    mul(self, rhs, &mut out);
+    unsafe { mul(self, rhs, &mut out) };
     out
   }
 }

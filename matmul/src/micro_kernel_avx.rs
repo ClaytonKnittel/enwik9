@@ -83,6 +83,7 @@ unsafe fn mul_micro_kernel_avx(
   acc.write(out as *mut f32);
 }
 
+#[target_feature(enable = "fma")]
 pub fn mul_micro_kernel(lhs: &[f32], rhs: &[f32], out: &mut [f32; MICRO_KERNEL_OUT_SZ], k: usize) {
   unsafe { mul_micro_kernel_avx(lhs.as_ptr(), rhs.as_ptr(), out, k) };
 }
@@ -123,7 +124,7 @@ mod tests {
     let rhs = FloatArray([(); MICRO_KERNEL_W * K].map(|_| rng.random::<f32>()));
 
     let mut out = FloatArray([0.; MICRO_KERNEL_OUT_SZ]);
-    mul_micro_kernel(&lhs.0, &rhs.0, &mut out.0, K);
+    unsafe { mul_micro_kernel(&lhs.0, &rhs.0, &mut out.0, K) };
 
     let mut expected = FloatArray([0.; MICRO_KERNEL_OUT_SZ]);
     mul_micro_kernel_naive(&lhs.0, &rhs.0, &mut expected.0, K);

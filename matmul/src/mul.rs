@@ -47,6 +47,7 @@ pub type RhsIndexer = TransposeOf<StripedIndexer<MICRO_KERNEL_W>>;
 pub type LhsMatrix<const H: usize, const W: usize> = Matrix<H, W, LhsIndexer>;
 pub type RhsMatrix<const H: usize, const W: usize> = Matrix<H, W, RhsIndexer>;
 
+#[target_feature(enable = "fma")]
 pub fn mul<const H: usize, const K: usize, const W: usize>(
   lhs: &LhsMatrix<H, K>,
   rhs: &RhsMatrix<K, W>,
