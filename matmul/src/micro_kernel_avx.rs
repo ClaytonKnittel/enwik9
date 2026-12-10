@@ -20,26 +20,27 @@ impl Accumulator {
     }
   }
 
-  #[target_feature(enable = "avx")]
-  #[allow(unsafe_op_in_unsafe_fn)]
+  #[target_feature(enable = "fma")]
   fn copy_128_256(v: __m128) -> __m256 {
     let v256 = _mm256_castps128_ps256(v);
     _mm256_insertf128_ps::<1>(v256, v)
   }
 
-  #[target_feature(enable = "avx")]
-  #[allow(unsafe_op_in_unsafe_fn)]
-  fn add_product_to<const I: usize>(&mut self, lhs: __m256, rhs: __m256) {
+  #[target_feature(enable = "fma")]
+  fn add_product_to_fma<const I: usize>(&mut self, lhs: __m256, rhs: __m256) {
     let out = self.outputs[I];
-    let p = _mm256_mul_ps(lhs, rhs);
-    self.outputs[I] = _mm256_add_ps(p, out);
+    self.outputs[I] = _mm256_fmadd_ps(lhs, rhs, out);
   }
 
-  #[target_feature(enable = "avx2")]
-  #[allow(unsafe_op_in_unsafe_fn)]
+  #[target_feature(enable = "fma")]
+  fn add_product_to<const I: usize>(&mut self, lhs: __m256, rhs: __m256) {
+    self.add_product_to_fma::<I>(lhs, rhs);
+  }
+
+  #[target_feature(enable = "fma")]
   fn add(&mut self, lhs_v: __m128, rhs_v1: __m256, rhs_v2: __m256) {
-    let l1 = _mm256_broadcastss_ps(lhs_v);
     let lhs_v = Self::copy_128_256(lhs_v);
+    let l1 = _mm256_permute_ps::<0b00_00_00_00>(lhs_v);
     let l2 = _mm256_permute_ps::<0b01_01_01_01>(lhs_v);
     let l3 = _mm256_permute_ps::<0b10_10_10_10>(lhs_v);
     let l4 = _mm256_permute_ps::<0b11_11_11_11>(lhs_v);
@@ -54,7 +55,7 @@ impl Accumulator {
     self.add_product_to::<7>(l4, rhs_v2);
   }
 
-  #[target_feature(enable = "avx2")]
+  #[target_feature(enable = "fma")]
   #[allow(unsafe_op_in_unsafe_fn)]
   unsafe fn write(self, out_ptr: *mut f32) {
     for (i, output) in self.outputs.into_iter().enumerate() {
@@ -63,7 +64,7 @@ impl Accumulator {
   }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_feature(enable = "fma")]
 #[allow(unsafe_op_in_unsafe_fn)]
 unsafe fn mul_micro_kernel_avx(
   lhs: *const f32,
