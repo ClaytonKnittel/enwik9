@@ -1,4 +1,4 @@
-use std::arch::x86_64::*;
+use std::{arch::x86_64::*, hint::assert_unchecked};
 
 pub const MICRO_KERNEL_W: usize = 16;
 pub const MICRO_KERNEL_H: usize = 4;
@@ -13,7 +13,7 @@ struct Accumulator {
 impl Accumulator {
   const N_OUTPUTS: usize = 8;
 
-  #[target_feature(enable = "avx2")]
+  #[target_feature(enable = "fma")]
   fn new() -> Self {
     Self {
       outputs: [_mm256_setzero_ps(); Self::N_OUTPUTS],
@@ -66,18 +66,48 @@ impl Accumulator {
 
 #[target_feature(enable = "fma")]
 #[allow(unsafe_op_in_unsafe_fn)]
+unsafe fn mul_micro_kernel_row(acc: &mut Accumulator, lhs: *const f32, rhs: *const f32) {
+  let lhs_v = _mm_load_ps(lhs);
+  let rhs_v1 = _mm256_load_ps(rhs);
+  let rhs_v2 = _mm256_load_ps(rhs.add(F32_PER_YMM));
+  acc.add(lhs_v, rhs_v1, rhs_v2);
+}
+
+#[target_feature(enable = "fma")]
+#[allow(unsafe_op_in_unsafe_fn)]
 unsafe fn mul_micro_kernel_avx(
   lhs: *const f32,
   rhs: *const f32,
   out: &mut [f32; MICRO_KERNEL_OUT_SZ],
   k_c: usize,
 ) {
+  assert_unchecked(k_c != 0);
+  const UNROLL_N: usize = 8;
+  debug_assert!(k_c.is_multiple_of(UNROLL_N));
+
   let mut acc = Accumulator::new();
-  for k in 0..k_c {
-    let lhs_v = _mm_load_ps(lhs.add(k * MICRO_KERNEL_H));
-    let rhs_v1 = _mm256_load_ps(rhs.add(k * MICRO_KERNEL_W));
-    let rhs_v2 = _mm256_load_ps(rhs.add(k * MICRO_KERNEL_W + F32_PER_YMM));
-    acc.add(lhs_v, rhs_v1, rhs_v2);
+  let mut k = 0;
+  while k != k_c {
+    macro_rules! mul_row {
+      ($offset:expr) => {
+        mul_micro_kernel_row(
+          &mut acc,
+          lhs.add((k + $offset) * MICRO_KERNEL_H),
+          rhs.add((k + $offset) * MICRO_KERNEL_W),
+        );
+      };
+    }
+
+    mul_row!(0);
+    mul_row!(1);
+    mul_row!(2);
+    mul_row!(3);
+    mul_row!(4);
+    mul_row!(5);
+    mul_row!(6);
+    mul_row!(7);
+
+    k += UNROLL_N;
   }
 
   acc.write(out as *mut f32);
