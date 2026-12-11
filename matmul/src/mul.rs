@@ -53,7 +53,7 @@ pub type RhsMatrix<const H: usize, const W: usize> = Matrix<H, W, RhsIndexer>;
 pub fn mul<const H: usize, const K: usize, const W: usize>(
   lhs: &LhsMatrix<H, K>,
   rhs: &RhsMatrix<K, W>,
-  out: &mut RhsMatrix<H, W>,
+  out: &mut LhsMatrix<H, W>,
 ) {
   debug_assert!(H.is_multiple_of(MICRO_KERNEL_H));
   debug_assert!(W.is_multiple_of(MICRO_KERNEL_W));
@@ -68,7 +68,7 @@ pub fn mul<const H: usize, const K: usize, const W: usize>(
     for outer_c in (0..W).step_by(MICRO_KERNEL_W) {
       let lhs_i = LhsIndexer::to_raw(LogicalCoord { r: outer_r, c: 0 }, lhs_dim);
       let rhs_i = RhsIndexer::to_raw(LogicalCoord { r: 0, c: outer_c }, rhs_dim);
-      let out_i = RhsIndexer::to_raw(
+      let out_i = LhsIndexer::to_raw(
         LogicalCoord {
           r: outer_r,
           c: outer_c,

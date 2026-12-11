@@ -110,7 +110,7 @@ impl<const H: usize, const W: usize, I: Indexer> SubAssign for Matrix<H, W, I> {
 }
 
 impl<const H: usize, const K: usize, const W: usize> Mul<&RhsMatrix<K, W>> for &LhsMatrix<H, K> {
-  type Output = RhsMatrix<H, W>;
+  type Output = LhsMatrix<H, W>;
 
   fn mul(self, rhs: &RhsMatrix<K, W>) -> Self::Output {
     let mut out = Matrix::from_fn(|_| 0.);
@@ -122,7 +122,7 @@ impl<const H: usize, const K: usize, const W: usize> Mul<&RhsMatrix<K, W>> for &
 impl<const H: usize, const K: usize, const W: usize> Mul<&mut RhsMatrix<K, W>>
   for &mut LhsMatrix<H, K>
 {
-  type Output = RhsMatrix<H, W>;
+  type Output = LhsMatrix<H, W>;
 
   fn mul(self, rhs: &mut RhsMatrix<K, W>) -> Self::Output {
     &*self * &*rhs
@@ -130,7 +130,7 @@ impl<const H: usize, const K: usize, const W: usize> Mul<&mut RhsMatrix<K, W>>
 }
 
 impl<const H: usize, const K: usize, const W: usize> Mul<RhsMatrix<K, W>> for LhsMatrix<H, K> {
-  type Output = RhsMatrix<H, W>;
+  type Output = LhsMatrix<H, W>;
 
   fn mul(self, rhs: RhsMatrix<K, W>) -> Self::Output {
     &self * &rhs

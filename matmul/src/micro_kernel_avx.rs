@@ -1,7 +1,7 @@
 use std::{arch::x86_64::*, hint::assert_unchecked};
 
-pub const MICRO_KERNEL_W: usize = 16;
-pub const MICRO_KERNEL_H: usize = 4;
+pub const MICRO_KERNEL_W: usize = 4;
+pub const MICRO_KERNEL_H: usize = 16;
 pub const MICRO_KERNEL_OUT_SZ: usize = MICRO_KERNEL_H * MICRO_KERNEL_W;
 
 const F32_PER_YMM: usize = 8;
@@ -38,21 +38,21 @@ impl Accumulator {
   }
 
   #[target_feature(enable = "fma")]
-  fn add(&mut self, lhs_v: __m128, rhs_v1: __m256, rhs_v2: __m256) {
-    let lhs_v = Self::copy_128_256(lhs_v);
-    let l1 = _mm256_permute_ps::<0b00_00_00_00>(lhs_v);
-    let l2 = _mm256_permute_ps::<0b01_01_01_01>(lhs_v);
-    let l3 = _mm256_permute_ps::<0b10_10_10_10>(lhs_v);
-    let l4 = _mm256_permute_ps::<0b11_11_11_11>(lhs_v);
+  fn add(&mut self, lhs_v1: __m256, lhs_v2: __m256, rhs_v: __m128) {
+    let rhs_v = Self::copy_128_256(rhs_v);
+    let r1 = _mm256_permute_ps::<0b00_00_00_00>(rhs_v);
+    let r2 = _mm256_permute_ps::<0b01_01_01_01>(rhs_v);
+    let r3 = _mm256_permute_ps::<0b10_10_10_10>(rhs_v);
+    let r4 = _mm256_permute_ps::<0b11_11_11_11>(rhs_v);
 
-    self.add_product_to::<0>(l1, rhs_v1);
-    self.add_product_to::<1>(l1, rhs_v2);
-    self.add_product_to::<2>(l2, rhs_v1);
-    self.add_product_to::<3>(l2, rhs_v2);
-    self.add_product_to::<4>(l3, rhs_v1);
-    self.add_product_to::<5>(l3, rhs_v2);
-    self.add_product_to::<6>(l4, rhs_v1);
-    self.add_product_to::<7>(l4, rhs_v2);
+    self.add_product_to::<0>(lhs_v1, r1);
+    self.add_product_to::<1>(lhs_v2, r1);
+    self.add_product_to::<2>(lhs_v1, r2);
+    self.add_product_to::<3>(lhs_v2, r2);
+    self.add_product_to::<4>(lhs_v1, r3);
+    self.add_product_to::<5>(lhs_v2, r3);
+    self.add_product_to::<6>(lhs_v1, r4);
+    self.add_product_to::<7>(lhs_v2, r4);
   }
 
   #[target_feature(enable = "fma")]
@@ -67,10 +67,10 @@ impl Accumulator {
 #[target_feature(enable = "fma")]
 #[allow(unsafe_op_in_unsafe_fn)]
 unsafe fn mul_micro_kernel_row(acc: &mut Accumulator, lhs: *const f32, rhs: *const f32) {
-  let lhs_v = _mm_load_ps(lhs);
-  let rhs_v1 = _mm256_load_ps(rhs);
-  let rhs_v2 = _mm256_load_ps(rhs.add(F32_PER_YMM));
-  acc.add(lhs_v, rhs_v1, rhs_v2);
+  let lhs_v1 = _mm256_load_ps(lhs);
+  let lhs_v2 = _mm256_load_ps(lhs.add(F32_PER_YMM));
+  let rhs_v = _mm_load_ps(rhs);
+  acc.add(lhs_v1, lhs_v2, rhs_v);
 }
 
 #[target_feature(enable = "fma")]
@@ -132,7 +132,7 @@ mod tests {
   ) {
     for r in 0..MICRO_KERNEL_H {
       for c in 0..MICRO_KERNEL_W {
-        out[r * MICRO_KERNEL_W + c] += (0..k_c)
+        out[r + c * MICRO_KERNEL_H] += (0..k_c)
           .map(|k| {
             let l = lhs[r + k * MICRO_KERNEL_H];
             let r = rhs[c + k * MICRO_KERNEL_W];
