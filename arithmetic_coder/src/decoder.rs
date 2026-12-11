@@ -3,11 +3,11 @@ use std::iter::{Chain, Cycle, Once};
 use cknittel_util::debug_assert_ge;
 
 use crate::{
-  arithmetic_coder::zoomer::{LeftRightZoomResult, Zoomer},
   distribution::{CumulativeSample, Distribution, SampleRange},
   fixed32::Fixed32,
   prediction_model::PredictionModel,
   token::Token,
+  zoomer::{LeftRightZoomResult, Zoomer},
 };
 
 struct ForeverIter<I> {

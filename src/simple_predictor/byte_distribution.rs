@@ -1,8 +1,9 @@
-use crate::{
+use arithmetic_coder::{
   distribution::{Distribution, Sample, SampleRange},
   fixed32::Fixed32,
-  simple_predictor::byte_token::ByteToken,
 };
+
+use crate::simple_predictor::byte_token::ByteToken;
 
 #[derive(Clone)]
 pub struct ByteDistribution {

@@ -1,11 +1,11 @@
-use crate::{
-  arithmetic_coder::{decoder::decode, encoder::encode},
-  prediction_model::PredictionModel,
-  token::Token,
-};
+use crate::{decoder::decode, encoder::encode, prediction_model::PredictionModel, token::Token};
 
 mod decoder;
+pub mod distribution;
 mod encoder;
+pub mod fixed32;
+pub mod prediction_model;
+pub mod token;
 mod zoomer;
 
 pub trait ArithmeticCoder {

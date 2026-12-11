@@ -1,8 +1,6 @@
-use crate::{
-  distribution::Distribution,
-  prediction_model::PredictionModel,
-  simple_predictor::{byte_distribution::ByteDistribution, byte_token::ByteToken},
-};
+use arithmetic_coder::{distribution::Distribution, prediction_model::PredictionModel};
+
+use crate::simple_predictor::{byte_distribution::ByteDistribution, byte_token::ByteToken};
 
 #[derive(Clone)]
 pub struct BytePredictionModel {

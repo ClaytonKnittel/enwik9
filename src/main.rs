@@ -4,8 +4,8 @@ use std::{
   process::exit,
 };
 
+use arithmetic_coder::ArithmeticCoder;
 use enwik9::{
-  arithmetic_coder::ArithmeticCoder,
   bit_stream::BitStreamWriter,
   iter_bits::IterBits,
   simple_predictor::{

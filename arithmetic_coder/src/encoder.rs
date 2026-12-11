@@ -1,9 +1,9 @@
 use crate::{
-  arithmetic_coder::zoomer::{LeftRightZoomResult, Zoomer},
   distribution::Distribution,
   fixed32::Fixed32,
   prediction_model::PredictionModel,
   token::Token,
+  zoomer::{LeftRightZoomResult, Zoomer},
 };
 
 enum EncoderState {

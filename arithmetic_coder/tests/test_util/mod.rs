@@ -2,14 +2,14 @@
 
 use std::fmt::Debug;
 
-use enum_table::{EnumTable, Enumerable};
-use enwik9::{
-  arithmetic_coder::ArithmeticCoder,
+use arithmetic_coder::{
+  ArithmeticCoder,
   distribution::{CumulativeSample, Distribution, Sample, SampleRange},
   fixed32::Fixed32,
   prediction_model::PredictionModel,
   token::Token,
 };
+use enum_table::{EnumTable, Enumerable};
 use googletest::prelude::*;
 use itertools::Itertools;
 

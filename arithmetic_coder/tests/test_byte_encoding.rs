@@ -1,12 +1,12 @@
 use std::fmt::Debug;
 
-use cknittel_util::debug_assert_le;
-use enwik9::{
+use arithmetic_coder::{
   distribution::{Distribution, Sample, SampleRange},
   fixed32::Fixed32,
   prediction_model::PredictionModel,
   token::Token,
 };
+use cknittel_util::debug_assert_le;
 use googletest::prelude::*;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 

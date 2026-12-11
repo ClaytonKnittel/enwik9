@@ -1,4 +1,4 @@
-use crate::token::Token;
+use arithmetic_coder::token::Token;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ByteToken {

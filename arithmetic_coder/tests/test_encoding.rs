@@ -1,8 +1,7 @@
-use cknittel_util::debug_assert_ge;
-use enwik9::{
-  arithmetic_coder::ArithmeticCoder, distribution::Distribution, fixed32::Fixed32,
-  prediction_model::PredictionModel,
+use arithmetic_coder::{
+  ArithmeticCoder, distribution::Distribution, fixed32::Fixed32, prediction_model::PredictionModel,
 };
+use cknittel_util::debug_assert_ge;
 use googletest::prelude::*;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 
