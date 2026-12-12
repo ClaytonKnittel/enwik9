@@ -8,10 +8,12 @@ use arithmetic_coder::ArithmeticCoder;
 use enwik9::{
   bit_stream::BitStreamWriter,
   iter_bits::IterBits,
+  metadata::Metadata,
   simple_predictor::{
     byte_distribution::ByteDistribution, byte_token::ByteToken, model::BytePredictionModel,
   },
 };
+use peekread::BufPeekReader;
 
 enum Mode {
   Compress,
@@ -61,6 +63,11 @@ fn main() {
   let mut model = BytePredictionModel::new(ByteDistribution::from_slice([1; ByteToken::N_VALUES]));
   match args.mode {
     Mode::Compress => {
+      // let mut reader = BufPeekReader::new(reader);
+      // let metadata = Metadata::parse(&mut reader);
+
+      // println!("Metadata:\n{metadata:?}");
+
       let tokens = reader.bytes().map(Result::unwrap).map(ByteToken::from_byte);
       let output_bits = model.encode(tokens);
 
