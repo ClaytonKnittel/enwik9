@@ -41,3 +41,15 @@ pub trait Distribution {
     })
   }
 }
+
+impl<D: Distribution> Distribution for &D {
+  type Token = D::Token;
+
+  fn iter_impl(&self) -> impl Iterator<Item = Sample<Self::Token>> {
+    (*self).iter_impl()
+  }
+
+  fn p(&self, token: Self::Token) -> SampleRange {
+    (*self).p(token)
+  }
+}

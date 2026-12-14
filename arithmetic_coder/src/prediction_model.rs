@@ -5,5 +5,6 @@ pub trait PredictionModel {
 
   fn predict_next(&self) -> impl Distribution<Token = Self::Token>;
 
-  fn advance(&mut self, _token: Self::Token) {}
+  #[allow(unused_variables)]
+  fn advance(&mut self, token: Self::Token) {}
 }

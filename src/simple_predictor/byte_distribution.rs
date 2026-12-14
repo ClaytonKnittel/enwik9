@@ -26,7 +26,7 @@ impl ByteDistribution {
   }
 }
 
-impl Distribution for &ByteDistribution {
+impl Distribution for ByteDistribution {
   type Token = ByteToken;
 
   fn iter_impl(&self) -> impl Iterator<Item = Sample<ByteToken>> {

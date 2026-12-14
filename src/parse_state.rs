@@ -1,0 +1,485 @@
+use arithmetic_coder::{distribution::Distribution, prediction_model::PredictionModel};
+
+use crate::simple_predictor::{byte_distribution::ByteDistribution, byte_token::ByteToken};
+
+#[derive(Clone)]
+struct FixedTextState {
+  text: &'static [u8],
+}
+
+impl FixedTextState {
+  fn from_str(str: &'static str) -> Self {
+    Self {
+      text: str.as_bytes(),
+    }
+  }
+
+  #[must_use]
+  fn try_advance(&mut self, token: ByteToken) -> bool {
+    if self.text.is_empty() {
+      return false;
+    }
+
+    debug_assert_eq!(
+      self.text[0],
+      token.to_byte(),
+      "{} vs {}",
+      self.text[0] as char,
+      token.to_byte() as char
+    );
+    self.text = &self.text[1..];
+    true
+  }
+}
+
+/// All raw text states are terminated by a `<` token.
+#[derive(Clone)]
+struct RawTextState;
+
+impl RawTextState {
+  fn try_advance(&mut self, token: ByteToken) -> bool {
+    token.to_byte() != b'<'
+  }
+}
+
+/// `U32State`s appear in groups of 4, and are always the four bytes of the
+/// u32 that makes up the numeric value.
+#[derive(Clone)]
+struct U32State;
+
+impl U32State {
+  fn try_advance(&mut self, token: ByteToken) -> bool {
+    token.to_byte().is_ascii_digit()
+  }
+}
+
+#[derive(Clone)]
+struct PreludeState(FixedTextState);
+
+impl PreludeState {
+  const PRELUDE: &str = r#"<mediawiki xmlns="http://www.mediawiki.org/xml/export-0.3/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mediawiki.org/xml/export-0.3/ http://www.mediawiki.org/xml/export-0.3.xsd" version="0.3" xml:lang="en">
+  <siteinfo>
+    <sitename>Wikipedia</sitename>
+    <base>http://en.wikipedia.org/wiki/Main_Page</base>
+    <generator>MediaWiki 1.6alpha</generator>
+    <case>first-letter</case>
+      <namespaces>
+      <namespace key="-2">Media</namespace>
+      <namespace key="-1">Special</namespace>
+      <namespace key="0" />
+      <namespace key="1">Talk</namespace>
+      <namespace key="2">User</namespace>
+      <namespace key="3">User talk</namespace>
+      <namespace key="4">Wikipedia</namespace>
+      <namespace key="5">Wikipedia talk</namespace>
+      <namespace key="6">Image</namespace>
+      <namespace key="7">Image talk</namespace>
+      <namespace key="8">MediaWiki</namespace>
+      <namespace key="9">MediaWiki talk</namespace>
+      <namespace key="10">Template</namespace>
+      <namespace key="11">Template talk</namespace>
+      <namespace key="12">Help</namespace>
+      <namespace key="13">Help talk</namespace>
+      <namespace key="14">Category</namespace>
+      <namespace key="15">Category talk</namespace>
+      <namespace key="100">Portal</namespace>
+      <namespace key="101">Portal talk</namespace>
+    </namespaces>
+  </siteinfo>
+"#;
+
+  fn new() -> Self {
+    Self(FixedTextState::from_str(Self::PRELUDE))
+  }
+}
+
+#[derive(Clone)]
+enum PageState {
+  /// "  <page>\n    <title>"
+  TitlePrefix(FixedTextState),
+  TitleState(RawTextState),
+  /// "</title>\n    <id>"
+  IdPrefix(FixedTextState),
+  IdState(U32State),
+  /// "</id>\n    <re"
+  IdSuffix(FixedTextState),
+  /// "strictions>"
+  RestrictionsPrefix(FixedTextState),
+  RestrictionsState(RawTextState),
+  /// "</restrictions>\n    <re"
+  RestrictionsSuffix(FixedTextState),
+}
+
+impl PageState {
+  fn title_prefix() -> Self {
+    Self::TitlePrefix(FixedTextState::from_str("  <page>\n    <title>"))
+  }
+
+  fn title_state() -> Self {
+    Self::TitleState(RawTextState)
+  }
+
+  fn id_prefix() -> Self {
+    Self::IdPrefix(FixedTextState::from_str("</title>\n    <id>"))
+  }
+
+  fn id_state() -> Self {
+    Self::IdState(U32State)
+  }
+
+  fn id_suffix() -> Self {
+    Self::IdSuffix(FixedTextState::from_str("</id>\n    <re"))
+  }
+
+  fn restrictions_prefix() -> Self {
+    Self::RestrictionsPrefix(FixedTextState::from_str("strictions>"))
+  }
+
+  fn restrictions_suffix() -> Self {
+    Self::RestrictionsSuffix(FixedTextState::from_str("</restrictions>\n    <re"))
+  }
+
+  fn restrictions_state() -> Self {
+    Self::RestrictionsState(RawTextState)
+  }
+}
+
+#[derive(Clone)]
+enum RevisionState {
+  /// "vision>\n      <id>"
+  IdPrefix(FixedTextState),
+  IdState(U32State),
+  /// "</id>\n      <timestamp>"
+  TimestampPrefix(FixedTextState),
+  TimestampState(RawTextState),
+  /// "</timestamp>\n      <contributor>\n        <"
+  ContributorPrefix(FixedTextState),
+  /// "username>"
+  UsernamePrefix(FixedTextState),
+  UsernameState(RawTextState),
+  /// "</username>\n        <id>"
+  UserIdPrefix(FixedTextState),
+  UserIdState(U32State),
+  /// "</id>\n      </contributor>\n      <"
+  UserSuffix(FixedTextState),
+  /// "ip>"
+  IpPrefix(FixedTextState),
+  IpState(RawTextState),
+  /// "</ip>\n      </contributor>\n      <"
+  IpSuffix(FixedTextState),
+  /// "minor />\n      <"
+  MinorTag(FixedTextState),
+  /// "comment>"
+  CommentPrefix(FixedTextState),
+  CommentState(RawTextState),
+  /// "</comment>\n      <"
+  CommentSuffix(FixedTextState),
+  /// "text xml:space=\"preserve\""
+  TextPrefix(FixedTextState),
+  /// " />\n    </revision>\n"
+  EmptyTextSuffix(FixedTextState),
+  /// ">"
+  PopulatedTextPrefix(FixedTextState),
+  PopulatedTextState(RawTextState),
+  /// "</text>\n    </revision>\n"
+  PopulatedTextSuffix(FixedTextState),
+}
+
+impl RevisionState {
+  fn id_prefix() -> Self {
+    Self::IdPrefix(FixedTextState::from_str("vision>\n      <id>"))
+  }
+
+  fn id_state() -> Self {
+    Self::IdState(U32State)
+  }
+
+  fn timestamp_prefix() -> Self {
+    Self::TimestampPrefix(FixedTextState::from_str("</id>\n      <timestamp>"))
+  }
+
+  fn timestamp_state() -> Self {
+    Self::TimestampState(RawTextState)
+  }
+
+  fn contributor_prefix() -> Self {
+    Self::ContributorPrefix(FixedTextState::from_str(
+      "</timestamp>\n      <contributor>\n        <",
+    ))
+  }
+
+  fn username_prefix() -> Self {
+    Self::UsernamePrefix(FixedTextState::from_str("username>"))
+  }
+
+  fn username_state() -> Self {
+    Self::UsernameState(RawTextState)
+  }
+
+  fn user_id_prefix() -> Self {
+    Self::UserIdPrefix(FixedTextState::from_str("</username>\n        <id>"))
+  }
+
+  fn user_id_state() -> Self {
+    Self::UserIdState(U32State)
+  }
+
+  fn user_suffix() -> Self {
+    Self::UserSuffix(FixedTextState::from_str(
+      "</id>\n      </contributor>\n      <",
+    ))
+  }
+
+  fn ip_prefix() -> Self {
+    Self::IpPrefix(FixedTextState::from_str("ip>"))
+  }
+
+  fn ip_state() -> Self {
+    Self::IpState(RawTextState)
+  }
+
+  fn ip_suffix() -> Self {
+    Self::IpSuffix(FixedTextState::from_str(
+      "</ip>\n      </contributor>\n      <",
+    ))
+  }
+
+  fn minor_tag() -> Self {
+    Self::MinorTag(FixedTextState::from_str("minor />\n      <"))
+  }
+
+  fn comment_prefix() -> Self {
+    Self::CommentPrefix(FixedTextState::from_str("comment>"))
+  }
+
+  fn comment_state() -> Self {
+    Self::CommentState(RawTextState)
+  }
+
+  fn comment_suffix() -> Self {
+    Self::CommentSuffix(FixedTextState::from_str("</comment>\n      <"))
+  }
+
+  fn text_prefix() -> Self {
+    Self::TextPrefix(FixedTextState::from_str("text xml:space=\"preserve\""))
+  }
+
+  fn empty_text_suffix() -> Self {
+    Self::EmptyTextSuffix(FixedTextState::from_str(" />\n    </revision>\n"))
+  }
+
+  fn populated_text_prefix() -> Self {
+    Self::PopulatedTextPrefix(FixedTextState::from_str(">"))
+  }
+
+  fn populated_text_state() -> Self {
+    Self::PopulatedTextState(RawTextState)
+  }
+
+  fn populated_text_suffix() -> Self {
+    Self::PopulatedTextSuffix(FixedTextState::from_str(
+      "</text>\n    </revision>\n  </page>\n",
+    ))
+  }
+}
+
+#[derive(Clone)]
+enum EnwikState {
+  /// Represents the prelude of the corpus. It is known to be the first state,
+  /// and only appears there.
+  Prelude(PreludeState),
+  Page(PageState),
+  Revision(RevisionState),
+}
+
+pub struct EnwikParseState {
+  state: EnwikState,
+}
+
+impl EnwikParseState {
+  pub fn new() -> Self {
+    Self {
+      state: EnwikState::Prelude(PreludeState::new()),
+    }
+  }
+}
+
+impl PredictionModel for EnwikParseState {
+  type Token = ByteToken;
+
+  fn predict_next(&self) -> impl Distribution<Token = ByteToken> {
+    ByteDistribution::from_slice([1; 256])
+  }
+
+  fn advance(&mut self, token: ByteToken) {
+    macro_rules! state_transition {
+      ($($parent_state:path{$($state:path => $next:expr),+}),+) => {
+        match &mut self.state {
+          $($($parent_state($state(state)) => {
+            if !state.try_advance(token) {
+              self.state = $next;
+              self.advance(token);
+            }
+          })+)+
+        }
+      };
+    }
+
+    state_transition!(
+      EnwikState::Prelude {
+        PreludeState => EnwikState::Page(PageState::title_prefix())
+      },
+      EnwikState::Page {
+        PageState::TitlePrefix => EnwikState::Page(PageState::title_state()),
+        PageState::TitleState => EnwikState::Page(PageState::id_prefix()),
+        PageState::IdPrefix => EnwikState::Page(PageState::id_state()),
+        PageState::IdState => EnwikState::Page(PageState::id_suffix()),
+        PageState::IdSuffix => match token.to_byte() {
+          b's' => EnwikState::Page(PageState::restrictions_prefix()),
+          b'v' => EnwikState::Revision(RevisionState::id_prefix()),
+          _ => unreachable!(),
+        },
+        PageState::RestrictionsPrefix => EnwikState::Page(PageState::restrictions_state()),
+        PageState::RestrictionsState => EnwikState::Page(PageState::restrictions_suffix()),
+        PageState::RestrictionsSuffix => EnwikState::Revision(RevisionState::id_prefix())
+      },
+      EnwikState::Revision {
+        RevisionState::IdPrefix => EnwikState::Revision(RevisionState::id_state()),
+        RevisionState::IdState => EnwikState::Revision(RevisionState::timestamp_prefix()),
+        RevisionState::TimestampPrefix => EnwikState::Revision(RevisionState::timestamp_state()),
+        RevisionState::TimestampState => EnwikState::Revision(RevisionState::contributor_prefix()),
+        RevisionState::ContributorPrefix => match token.to_byte() {
+          b'u' => EnwikState::Revision(RevisionState::username_prefix()),
+          b'i' => EnwikState::Revision(RevisionState::ip_prefix()),
+          _ => unreachable!(),
+        },
+
+        RevisionState::UsernamePrefix => EnwikState::Revision(RevisionState::username_state()),
+        RevisionState::UsernameState => EnwikState::Revision(RevisionState::user_id_prefix()),
+        RevisionState::UserIdPrefix => EnwikState::Revision(RevisionState::user_id_state()),
+        RevisionState::UserIdState => EnwikState::Revision(RevisionState::user_suffix()),
+        RevisionState::UserSuffix => match token.to_byte() {
+          b'm' => EnwikState::Revision(RevisionState::minor_tag()),
+          b'c' => EnwikState::Revision(RevisionState::comment_prefix()),
+          b't' => EnwikState::Revision(RevisionState::text_prefix()),
+          _ => unreachable!(),
+        },
+
+        RevisionState::IpPrefix => EnwikState::Revision(RevisionState::ip_state()),
+        RevisionState::IpState => EnwikState::Revision(RevisionState::ip_suffix()),
+        RevisionState::IpSuffix => match token.to_byte() {
+          b'm' => EnwikState::Revision(RevisionState::minor_tag()),
+          b'c' => EnwikState::Revision(RevisionState::comment_prefix()),
+          b't' => EnwikState::Revision(RevisionState::text_prefix()),
+          _ => unreachable!(),
+        },
+
+        RevisionState::MinorTag => match token.to_byte() {
+          b'c' => EnwikState::Revision(RevisionState::comment_prefix()),
+          b't' => EnwikState::Revision(RevisionState::text_prefix()),
+          _ => unreachable!(),
+        },
+
+        RevisionState::CommentPrefix => EnwikState::Revision(RevisionState::comment_state()),
+        RevisionState::CommentState => EnwikState::Revision(RevisionState::comment_suffix()),
+        RevisionState::CommentSuffix => EnwikState::Revision(RevisionState::text_prefix()),
+
+        RevisionState::TextPrefix => match token.to_byte() {
+          b' ' => EnwikState::Revision(RevisionState::empty_text_suffix()),
+          b'>' => EnwikState::Revision(RevisionState::populated_text_prefix()),
+          _ => unreachable!(),
+        },
+
+        RevisionState::EmptyTextSuffix => EnwikState::Page(PageState::title_prefix()),
+
+        RevisionState::PopulatedTextPrefix => EnwikState::Revision(RevisionState::populated_text_state()),
+        RevisionState::PopulatedTextState => EnwikState::Revision(RevisionState::populated_text_suffix()),
+        RevisionState::PopulatedTextSuffix => EnwikState::Page(PageState::title_prefix())
+      }
+    );
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use arithmetic_coder::ArithmeticCoder;
+  use googletest::prelude::*;
+  use itertools::Itertools;
+
+  const SAMPLE_CORPUS: &str = r#"<mediawiki xmlns="http://www.mediawiki.org/xml/export-0.3/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mediawiki.org/xml/export-0.3/ http://www.mediawiki.org/xml/export-0.3.xsd" version="0.3" xml:lang="en">
+  <siteinfo>
+    <sitename>Wikipedia</sitename>
+    <base>http://en.wikipedia.org/wiki/Main_Page</base>
+    <generator>MediaWiki 1.6alpha</generator>
+    <case>first-letter</case>
+      <namespaces>
+      <namespace key="-2">Media</namespace>
+      <namespace key="-1">Special</namespace>
+      <namespace key="0" />
+      <namespace key="1">Talk</namespace>
+      <namespace key="2">User</namespace>
+      <namespace key="3">User talk</namespace>
+      <namespace key="4">Wikipedia</namespace>
+      <namespace key="5">Wikipedia talk</namespace>
+      <namespace key="6">Image</namespace>
+      <namespace key="7">Image talk</namespace>
+      <namespace key="8">MediaWiki</namespace>
+      <namespace key="9">MediaWiki talk</namespace>
+      <namespace key="10">Template</namespace>
+      <namespace key="11">Template talk</namespace>
+      <namespace key="12">Help</namespace>
+      <namespace key="13">Help talk</namespace>
+      <namespace key="14">Category</namespace>
+      <namespace key="15">Category talk</namespace>
+      <namespace key="100">Portal</namespace>
+      <namespace key="101">Portal talk</namespace>
+    </namespaces>
+  </siteinfo>
+  <page>
+    <title>AaA</title>
+    <id>1</id>
+    <revision>
+      <id>32899315</id>
+      <timestamp>2005-12-27T18:46:47Z</timestamp>
+      <contributor>
+        <username>Jsmethers</username>
+        <id>614213</id>
+      </contributor>
+      <text xml:space="preserve">#REDIRECT [[AAA]]</text>
+    </revision>
+  </page>
+  <page>
+    <title>Anarchism</title>
+    <id>12</id>
+    <revision>
+      <id>42136831</id>
+      <timestamp>2006-03-04T01:41:25Z</timestamp>
+      <contributor>
+        <username>CJames745</username>
+        <id>832382</id>
+      </contributor>
+      <minor />
+      <comment>/* Anarchist Communism */  too many brackets</comment>
+      <text xml:space="preserve">{{Anarchism}}
+'''Anarchism''' originated as a term of abuse first used against early [[working class]] [[radical]]s including the [[Diggers]] of the [[English Revolution]] and the [[sans-culotte|''sans-culottes'']] of the [[French Revolution]].[http://uk.encarta.msn.com/encyclopedia_761568770/Anarchism.html] Whilst the term is still used in a pejorative way to describe ''&quot;any act that used violent means to destroy the organization of society&quot;''&lt;ref&gt;[http://www.cas.sc.edu/socy/faculty/deflem/zhistorintpolency.html History of International Police Cooperation], from the final protocols of the &quot;International Conference of Rome for the Social Defense Against Anarchists&quot;, 1898&lt;/ref&gt;, it has also been taken up as a positive label by self-defined anarchists.
+
+The word '''anarchism''' is"#;
+
+  #[gtest]
+  fn test_roundtrip() {
+    let encoding = {
+      let tokens = SAMPLE_CORPUS
+        .as_bytes()
+        .iter()
+        .cloned()
+        .map(ByteToken::from_byte);
+      EnwikParseState::new().encode(tokens).collect_vec()
+    };
+
+    let mut model = EnwikParseState::new();
+    let tokens = model.decode(encoding.into_iter());
+    let output = String::from_utf8(tokens.map(|token| token.to_byte()).collect());
+    expect_that!(output, ok(eq(SAMPLE_CORPUS)));
+  }
+}

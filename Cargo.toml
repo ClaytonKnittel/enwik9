@@ -10,8 +10,8 @@ itertools = "0.15.0"
 peekread = "0.1.1"
 
 [workspace]
-members = ["arithmetic_coder", "matmul"]
-default-members = ["arithmetic_coder", "matmul"]
+members = [".", "arithmetic_coder", "matmul"]
+default-members = [".", "arithmetic_coder", "matmul"]
 
 [dev-dependencies]
 enum-table = "4.0.0"
@@ -22,3 +22,6 @@ rstest = "0.29.1"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(minsize)'] }
+
+[lints.clippy]
+new_without_default = "allow"

@@ -6,12 +6,8 @@ use std::{
 
 use arithmetic_coder::ArithmeticCoder;
 use enwik9::{
-  bit_stream::BitStreamWriter,
-  iter_bits::IterBits,
-  metadata::Metadata,
-  simple_predictor::{
-    byte_distribution::ByteDistribution, byte_token::ByteToken, model::BytePredictionModel,
-  },
+  bit_stream::BitStreamWriter, iter_bits::IterBits, metadata::Metadata,
+  parse_state::EnwikParseState, simple_predictor::byte_token::ByteToken,
 };
 use peekread::BufPeekReader;
 
@@ -60,14 +56,9 @@ fn main() {
   let reader = BufReader::new(File::open(args.input).unwrap());
   let mut writer = BufWriter::new(File::create(args.output).unwrap());
 
-  let mut model = BytePredictionModel::new(ByteDistribution::from_slice([1; ByteToken::N_VALUES]));
+  let mut model = EnwikParseState::new();
   match args.mode {
     Mode::Compress => {
-      let mut reader = BufPeekReader::new(reader);
-      let metadata = Metadata::parse(&mut reader);
-
-      println!("Metadata:\n{metadata:?}");
-
       let tokens = reader.bytes().map(Result::unwrap).map(ByteToken::from_byte);
       let output_bits = model.encode(tokens);
 
