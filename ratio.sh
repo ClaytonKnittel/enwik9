@@ -8,7 +8,7 @@ OUT="data/inflated.txt"
 ENWIK9="data/enwik9"
 
 # Build the compression binary
-cargo +nightly build --release --target=$TARGET --config minsize.toml
+cargo +nightly build --release -p enwik9 --bin enwik9 --target=$TARGET --config minsize.toml
 
 if [ "$#" -eq 1 ] && [ "$1" = "--short" ]; then
   ENWIK9="data/enwik9-short"
