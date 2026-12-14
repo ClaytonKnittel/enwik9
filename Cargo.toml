@@ -15,7 +15,6 @@ default-members = [".", "arithmetic_coder", "matmul"]
 [dev-dependencies]
 enum-table = "4.0.0"
 googletest = "0.14.4"
-itertools = "0.15.0"
 rand = "0.10.4"
 rstest = "0.29.1"
 

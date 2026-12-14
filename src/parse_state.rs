@@ -1,6 +1,9 @@
-use arithmetic_coder::{distribution::Distribution, prediction_model::PredictionModel};
+use arithmetic_coder::{
+  distribution::{Distribution, OneOfDistribution},
+  prediction_model::PredictionModel,
+};
 
-use crate::simple_predictor::{byte_distribution::ByteDistribution, byte_token::ByteToken};
+use crate::{byte_distribution::ByteDistribution, byte_token::ByteToken};
 
 #[derive(Clone)]
 struct FixedTextState {
@@ -12,6 +15,10 @@ impl FixedTextState {
     Self {
       text: str.as_bytes(),
     }
+  }
+
+  fn predict(&self) -> impl Distribution<Token = ByteToken> {
+    ByteDistribution::singleton(self.text[0])
   }
 
   #[must_use]
@@ -37,6 +44,11 @@ impl FixedTextState {
 struct RawTextState;
 
 impl RawTextState {
+  fn predict(&self) -> impl Distribution<Token = ByteToken> {
+    ByteDistribution::from_slice([1; 256])
+  }
+
+  #[must_use]
   fn try_advance(&mut self, token: ByteToken) -> bool {
     token.to_byte() != b'<'
   }
@@ -48,6 +60,22 @@ impl RawTextState {
 struct U32State;
 
 impl U32State {
+  const fn digit_slice() -> [usize; ByteToken::N_VALUES] {
+    let mut slice = [0; ByteToken::N_VALUES];
+    let mut d = b'0';
+    while d <= b'9' {
+      slice[d as usize] = 1;
+      d += 1;
+    }
+    slice[b'<' as usize] = 1;
+    slice
+  }
+
+  fn predict(&self) -> impl Distribution<Token = ByteToken> {
+    ByteDistribution::from_slice(Self::digit_slice())
+  }
+
+  #[must_use]
   fn try_advance(&mut self, token: ByteToken) -> bool {
     token.to_byte().is_ascii_digit()
   }
@@ -308,7 +336,45 @@ impl PredictionModel for EnwikParseState {
   type Token = ByteToken;
 
   fn predict_next(&self) -> impl Distribution<Token = ByteToken> {
-    ByteDistribution::from_slice([1; 256])
+    match &self.state {
+      EnwikState::Prelude(PreludeState(state))
+      | EnwikState::Page(
+        PageState::TitlePrefix(state)
+        | PageState::IdPrefix(state)
+        | PageState::IdSuffix(state)
+        | PageState::RestrictionsPrefix(state)
+        | PageState::RestrictionsSuffix(state),
+      )
+      | EnwikState::Revision(
+        RevisionState::IdPrefix(state)
+        | RevisionState::TimestampPrefix(state)
+        | RevisionState::ContributorPrefix(state)
+        | RevisionState::UsernamePrefix(state)
+        | RevisionState::UserIdPrefix(state)
+        | RevisionState::UserSuffix(state)
+        | RevisionState::IpPrefix(state)
+        | RevisionState::IpSuffix(state)
+        | RevisionState::MinorTag(state)
+        | RevisionState::CommentPrefix(state)
+        | RevisionState::CommentSuffix(state)
+        | RevisionState::TextPrefix(state)
+        | RevisionState::EmptyTextSuffix(state)
+        | RevisionState::PopulatedTextPrefix(state)
+        | RevisionState::PopulatedTextSuffix(state),
+      ) => OneOfDistribution::First(state.predict()),
+      EnwikState::Page(PageState::IdState(state))
+      | EnwikState::Revision(RevisionState::IdState(state) | RevisionState::UserIdState(state)) => {
+        OneOfDistribution::Second(state.predict())
+      }
+      EnwikState::Page(PageState::TitleState(state) | PageState::RestrictionsState(state))
+      | EnwikState::Revision(
+        RevisionState::TimestampState(state)
+        | RevisionState::UsernameState(state)
+        | RevisionState::IpState(state)
+        | RevisionState::CommentState(state)
+        | RevisionState::PopulatedTextState(state),
+      ) => OneOfDistribution::Third(state.predict()),
+    }
   }
 
   fn advance(&mut self, token: ByteToken) {

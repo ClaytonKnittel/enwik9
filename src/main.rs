@@ -6,8 +6,8 @@ use std::{
 
 use arithmetic_coder::ArithmeticCoder;
 use enwik9::{
-  bit_stream::BitStreamWriter, iter_bits::IterBits, parse_state::EnwikParseState,
-  simple_predictor::byte_token::ByteToken,
+  bit_stream::BitStreamWriter, byte_token::ByteToken, iter_bits::IterBits,
+  parse_state::EnwikParseState,
 };
 
 enum Mode {

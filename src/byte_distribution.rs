@@ -2,8 +2,9 @@ use arithmetic_coder::{
   distribution::{Distribution, Sample, SampleRange},
   fixed32::Fixed32,
 };
+use cknittel_util::array_enumerate_map::ArrayEnumerateMap;
 
-use crate::simple_predictor::byte_token::ByteToken;
+use crate::byte_token::ByteToken;
 
 #[derive(Clone)]
 pub struct ByteDistribution {
@@ -21,6 +22,29 @@ impl ByteDistribution {
         let res = SampleRange { c, p: d - c };
         running_total += count as u64;
         res
+      }),
+    }
+  }
+
+  pub fn singleton(next_byte: u8) -> Self {
+    Self {
+      buffer: [(); ByteToken::N_VALUES].enumerate_map(|byte, _| {
+        if byte < next_byte as usize {
+          SampleRange {
+            c: Fixed32::zero(),
+            p: Fixed32::zero(),
+          }
+        } else if byte == next_byte as usize {
+          SampleRange {
+            c: Fixed32::zero(),
+            p: Fixed32::one(),
+          }
+        } else {
+          SampleRange {
+            c: Fixed32::one(),
+            p: Fixed32::zero(),
+          }
+        }
       }),
     }
   }
