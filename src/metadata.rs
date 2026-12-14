@@ -81,6 +81,13 @@ fn read_until_maybe_end<R: Read>(reader: &mut BufPeekReader<R>, until: u8) -> Pa
   }
 }
 
+// struct MetadataParserState {}
+
+// pub fn parse_metadata(input_stream: impl Iterator<Item = u8>) -> impl Iterator<Item = EnwikToken> {
+//   todo!();
+//   std::iter::empty()
+// }
+
 pub struct Metadata {
   pages: Vec<Page>,
 }
@@ -158,11 +165,11 @@ impl Page {
     let title = read_until(reader, b'<');
     expect_str(reader, "</title>\n    <id>");
     let id = read_until(reader, b'<').parse().unwrap();
-    expect_str(reader, "</id>\n");
+    expect_str(reader, "</id>\n    <re");
 
-    let restrictions = if has_str_then(reader, "    <restrictions>") {
+    let restrictions = if has_str_then(reader, "strictions>") {
       let text = read_until(reader, b'<');
-      expect_str(reader, "</restrictions>\n");
+      expect_str(reader, "</restrictions>\n    <re");
       Some(Restrictions { text })
     } else {
       None
@@ -209,38 +216,39 @@ struct Revision {
 
 impl Revision {
   fn parse<R: Read>(reader: &mut BufPeekReader<R>) -> ParseResult<Self> {
-    expect_str(reader, "    <revision>\n      <id>");
+    expect_str(reader, "vision>\n      <id>");
     let id = read_until(reader, b'<').parse().unwrap();
     expect_str(reader, "</id>\n      <timestamp>");
     let timestamp = Timestamp::parse(reader);
-    expect_str(reader, "</timestamp>\n      <contributor>\n        ");
+    expect_str(reader, "</timestamp>\n      <contributor>\n        <");
 
-    let contributor = if has_str_then(reader, "<username>") {
+    let contributor = if has_str_then(reader, "username>") {
       let name = read_until(reader, b'<');
       expect_str(reader, "</username>\n        <id>");
       let id = read_until(reader, b'<').parse().unwrap();
-      expect_str(reader, "</id>\n      </contributor>\n      ");
+      expect_str(reader, "</id>\n      </contributor>\n      <");
       Contributor::User { name, id }
     } else {
-      expect_str(reader, "<ip>");
+      expect_str(reader, "ip>");
       let ip = Ip::parse(reader);
-      expect_str(reader, "</ip>\n      </contributor>\n      ");
+      expect_str(reader, "</ip>\n      </contributor>\n      <");
       Contributor::Ip { ip }
     };
 
-    let minor = has_str_then(reader, "<minor />\n      ");
-    let comment = if has_str_then(reader, "<comment>") {
+    let minor = has_str_then(reader, "minor />\n      <");
+    let comment = if has_str_then(reader, "comment>") {
       let text = read_until(reader, b'<');
-      expect_str(reader, "</comment>\n      ");
+      expect_str(reader, "</comment>\n      <");
       Some(text)
     } else {
       None
     };
 
-    expect_str(reader, r#"<text xml:space="preserve""#);
+    expect_str(reader, r#"text xml:space="preserve""#);
     let text = if has_str_then(reader, " />\n    </revision>\n") {
       ParseResult::Some(None)
     } else {
+      expect_str(reader, ">");
       let text = read_until_maybe_end(reader, b'<').map(Option::Some);
       if text.is_some() {
         expect_str(reader, "</text>\n    </revision>\n");
@@ -290,7 +298,7 @@ impl Timestamp {
 }
 
 enum Contributor {
-  User { name: String, id: usize },
+  User { name: String, id: u32 },
   Ip { ip: Ip },
 }
 

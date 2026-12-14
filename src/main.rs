@@ -63,10 +63,10 @@ fn main() {
   let mut model = BytePredictionModel::new(ByteDistribution::from_slice([1; ByteToken::N_VALUES]));
   match args.mode {
     Mode::Compress => {
-      // let mut reader = BufPeekReader::new(reader);
-      // let metadata = Metadata::parse(&mut reader);
+      let mut reader = BufPeekReader::new(reader);
+      let metadata = Metadata::parse(&mut reader);
 
-      // println!("Metadata:\n{metadata:?}");
+      println!("Metadata:\n{metadata:?}");
 
       let tokens = reader.bytes().map(Result::unwrap).map(ByteToken::from_byte);
       let output_bits = model.encode(tokens);
