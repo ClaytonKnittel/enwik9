@@ -27,14 +27,15 @@ impl ByteDistribution {
   }
 
   pub fn singleton(next_byte: u8) -> Self {
+    let next_byte = next_byte as usize;
     Self {
       buffer: [(); ByteToken::N_VALUES].enumerate_map(|byte, _| {
-        if byte < next_byte as usize {
+        if byte < next_byte {
           SampleRange {
             c: Fixed32::zero(),
             p: Fixed32::zero(),
           }
-        } else if byte == next_byte as usize {
+        } else if byte == next_byte {
           SampleRange {
             c: Fixed32::zero(),
             p: Fixed32::one(),
