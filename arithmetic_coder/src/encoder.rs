@@ -79,7 +79,12 @@ where
       }
       LeftRightZoomResult::Done {
         pending_middle_zooms,
-      } => self.read_next_token(total_pending_middle_zooms + pending_middle_zooms),
+      } => {
+        self.state = EncoderState::NextPrediction {
+          pending_middle_zooms: total_pending_middle_zooms + pending_middle_zooms,
+        };
+        None
+      }
     }
   }
 
@@ -105,21 +110,27 @@ where
 {
   type Item = bool;
 
-  fn next(&mut self) -> Option<Self::Item> {
-    match &mut self.state {
-      EncoderState::BackfillMiddleZooms { remaining: 0, .. } => self.left_right_zoom(),
-      EncoderState::FinalBackfill { remaining: 0, .. } => None,
-      EncoderState::BackfillMiddleZooms { bit, remaining }
-      | EncoderState::FinalBackfill { bit, remaining } => {
-        *remaining -= 1;
-        Some(*bit)
-      }
-      EncoderState::LeftRightZoom => self.left_right_zoom(),
-      EncoderState::NextPrediction {
-        pending_middle_zooms,
-      } => {
-        let pending_middle_zooms = *pending_middle_zooms;
-        self.read_next_token(pending_middle_zooms)
+  fn next(&mut self) -> Option<bool> {
+    loop {
+      let maybe_bit = match &mut self.state {
+        EncoderState::BackfillMiddleZooms { remaining: 0, .. } => self.left_right_zoom(),
+        EncoderState::FinalBackfill { remaining: 0, .. } => return None,
+        EncoderState::BackfillMiddleZooms { bit, remaining }
+        | EncoderState::FinalBackfill { bit, remaining } => {
+          *remaining -= 1;
+          Some(*bit)
+        }
+        EncoderState::LeftRightZoom => self.left_right_zoom(),
+        EncoderState::NextPrediction {
+          pending_middle_zooms,
+        } => {
+          let pending_middle_zooms = *pending_middle_zooms;
+          self.read_next_token(pending_middle_zooms)
+        }
+      };
+
+      if let Some(bit) = maybe_bit {
+        return Some(bit);
       }
     }
   }
