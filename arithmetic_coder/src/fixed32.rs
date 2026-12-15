@@ -37,8 +37,8 @@ impl Fixed32 {
     }
   }
 
-  pub fn frac(num: u64, denom: u64) -> Self {
-    debug_assert_le!(num, denom);
+  pub const fn frac(num: u64, denom: u64) -> Self {
+    debug_assert!(num <= denom);
     let n = num * Self::ONE as u64;
     Self {
       encoding: (n / denom) as u32,
@@ -53,15 +53,54 @@ impl Fixed32 {
     debug_assert_le!(encoding, Self::ONE);
     Self { encoding }
   }
+
+  pub const fn add(self, rhs: Self) -> Self {
+    let encoding = self.encoding + rhs.encoding;
+    debug_assert!(encoding <= Self::ONE);
+    Self { encoding }
+  }
+
+  pub const fn sub(self, rhs: Self) -> Self {
+    Self {
+      encoding: self.encoding - rhs.encoding,
+    }
+  }
+
+  pub const fn mul(self, rhs: Self) -> Self {
+    let encoding = (self.encoding as u64 * rhs.encoding as u64) >> Self::PRECISION;
+    debug_assert!(encoding <= Self::ONE as u64);
+    Self {
+      encoding: encoding as u32,
+    }
+  }
+
+  pub const fn mul_u32(self, rhs: u32) -> Self {
+    let encoding = self.encoding * rhs;
+    debug_assert!(encoding <= Self::ONE);
+    Self { encoding }
+  }
+
+  pub const fn div(self, rhs: Self) -> Self {
+    debug_assert!(rhs.encoding != 0);
+    debug_assert!(self.encoding <= rhs.encoding);
+    Self {
+      encoding: self.encoding / rhs.encoding,
+    }
+  }
+
+  pub const fn div_u32(self, rhs: u32) -> Self {
+    debug_assert!(rhs != 0);
+    Self {
+      encoding: self.encoding / rhs,
+    }
+  }
 }
 
 impl Add for Fixed32 {
   type Output = Self;
 
   fn add(self, rhs: Self) -> Self::Output {
-    let encoding = self.encoding + rhs.encoding;
-    debug_assert_le!(encoding, Self::ONE);
-    Self { encoding }
+    self.add(rhs)
   }
 }
 
@@ -75,9 +114,7 @@ impl Sub for Fixed32 {
   type Output = Self;
 
   fn sub(self, rhs: Self) -> Self::Output {
-    Self {
-      encoding: self.encoding - rhs.encoding,
-    }
+    self.sub(rhs)
   }
 }
 
@@ -91,11 +128,7 @@ impl Mul for Fixed32 {
   type Output = Self;
 
   fn mul(self, rhs: Self) -> Self::Output {
-    let encoding = (self.encoding as u64 * rhs.encoding as u64) >> Self::PRECISION;
-    debug_assert_le!(encoding, Self::ONE as u64);
-    Self {
-      encoding: encoding as u32,
-    }
+    self.mul(rhs)
   }
 }
 
@@ -109,9 +142,7 @@ impl Mul<u32> for Fixed32 {
   type Output = Self;
 
   fn mul(self, rhs: u32) -> Self::Output {
-    let encoding = self.encoding * rhs;
-    debug_assert_le!(encoding, Self::ONE);
-    Self { encoding }
+    self.mul_u32(rhs)
   }
 }
 
@@ -133,11 +164,7 @@ impl Div for Fixed32 {
   type Output = Self;
 
   fn div(self, rhs: Self) -> Self::Output {
-    debug_assert_ne!(rhs.encoding, 0);
-    debug_assert_le!(self.encoding, rhs.encoding);
-    Self {
-      encoding: self.encoding / rhs.encoding,
-    }
+    self.div(rhs)
   }
 }
 
@@ -151,10 +178,7 @@ impl Div<u32> for Fixed32 {
   type Output = Self;
 
   fn div(self, rhs: u32) -> Self::Output {
-    debug_assert_ne!(rhs, 0);
-    Self {
-      encoding: self.encoding / rhs,
-    }
+    self.div_u32(rhs)
   }
 }
 

@@ -8,7 +8,7 @@ pub struct Sample<T> {
   pub p: Fixed32,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct SampleRange {
   pub c: Fixed32,
   pub p: Fixed32,

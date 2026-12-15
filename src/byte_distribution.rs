@@ -12,18 +12,30 @@ pub struct ByteDistribution {
 }
 
 impl ByteDistribution {
-  pub fn from_slice(distribution: [usize; ByteToken::N_VALUES]) -> Self {
-    let total = distribution.iter().sum::<usize>() as u64;
-    let mut running_total = 0;
-    Self {
-      buffer: distribution.map(|count| {
-        let c = Fixed32::frac(running_total, total);
-        let d = Fixed32::frac(running_total + count as u64, total);
-        let res = SampleRange { c, p: d - c };
-        running_total += count as u64;
-        res
-      }),
+  pub const fn from_slice(distribution: [usize; ByteToken::N_VALUES]) -> Self {
+    let mut total = 0;
+    let mut i = 0;
+    while i < ByteToken::N_VALUES {
+      total += distribution[i] as u64;
+      i += 1;
     }
+
+    let mut buffer = [SampleRange {
+      c: Fixed32::zero(),
+      p: Fixed32::zero(),
+    }; ByteToken::N_VALUES];
+    let mut running_total = 0;
+    i = 0;
+    while i < ByteToken::N_VALUES {
+      let count = distribution[i] as u64;
+      let c = Fixed32::frac(running_total, total);
+      let d = Fixed32::frac(running_total + count, total);
+      buffer[i] = SampleRange { c, p: d.sub(c) };
+      running_total += count;
+      i += 1;
+    }
+
+    Self { buffer }
   }
 
   pub fn singleton(next_byte: u8) -> Self {
@@ -93,6 +105,6 @@ impl Distribution for ByteDistribution {
 
   fn p(&self, token: ByteToken) -> SampleRange {
     let b = token.to_byte() as usize;
-    self.buffer[b].clone()
+    self.buffer[b]
   }
 }

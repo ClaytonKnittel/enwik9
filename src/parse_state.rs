@@ -50,8 +50,10 @@ impl FixedTextState {
 struct RawTextState;
 
 impl RawTextState {
+  const BYTE_DISTR: ByteDistribution = ByteDistribution::from_slice([1; 256]);
+
   fn predict(&self) -> impl Distribution<Token = ByteToken> {
-    ByteDistribution::from_slice([1; 256])
+    &Self::BYTE_DISTR
   }
 
   #[must_use]
@@ -66,7 +68,9 @@ impl RawTextState {
 struct U32State;
 
 impl U32State {
-  const fn digit_slice() -> [usize; ByteToken::N_VALUES] {
+  const BYTE_DISTR: ByteDistribution = Self::byte_distribution();
+
+  const fn byte_distribution() -> ByteDistribution {
     let mut slice = [0; ByteToken::N_VALUES];
     let mut d = b'0';
     while d <= b'9' {
@@ -74,11 +78,11 @@ impl U32State {
       d += 1;
     }
     slice[b'<' as usize] = 1;
-    slice
+    ByteDistribution::from_slice(slice)
   }
 
   fn predict(&self) -> impl Distribution<Token = ByteToken> {
-    ByteDistribution::from_slice(Self::digit_slice())
+    &Self::BYTE_DISTR
   }
 
   #[must_use]
