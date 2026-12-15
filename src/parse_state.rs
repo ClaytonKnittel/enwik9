@@ -5,6 +5,13 @@ use arithmetic_coder::{
 
 use crate::{byte_distribution::ByteDistribution, byte_token::ByteToken};
 
+trait State {
+  fn predict(&self) -> impl Distribution<Token = ByteToken>;
+
+  #[must_use]
+  fn try_advance(&mut self, token: ByteToken) -> bool;
+}
+
 #[derive(Clone)]
 enum NextTokens {
   Two((u8, u8)),
@@ -31,13 +38,14 @@ impl FixedTextState {
       text: str.as_bytes(),
     }
   }
+}
 
+impl State for FixedTextState {
   fn predict(&self) -> impl Distribution<Token = ByteToken> {
     debug_assert!(!self.text.is_empty());
     ByteDistribution::singleton(self.text[0])
   }
 
-  #[must_use]
   fn try_advance(&mut self, token: ByteToken) -> bool {
     debug_assert_eq!(self.text[0], token.to_byte());
     self.text = &self.text[1..];
@@ -51,12 +59,13 @@ struct RawTextState;
 
 impl RawTextState {
   const BYTE_DISTR: ByteDistribution = ByteDistribution::from_slice([1; 256]);
+}
 
+impl State for RawTextState {
   fn predict(&self) -> impl Distribution<Token = ByteToken> {
     &Self::BYTE_DISTR
   }
 
-  #[must_use]
   fn try_advance(&mut self, token: ByteToken) -> bool {
     token.to_byte() != b'<'
   }
@@ -80,12 +89,13 @@ impl U32State {
     slice[b'<' as usize] = 1;
     ByteDistribution::from_slice(slice)
   }
+}
 
+impl State for U32State {
   fn predict(&self) -> impl Distribution<Token = ByteToken> {
     &Self::BYTE_DISTR
   }
 
-  #[must_use]
   fn try_advance(&mut self, token: ByteToken) -> bool {
     token.to_byte().is_ascii_digit()
   }
@@ -94,12 +104,11 @@ impl U32State {
 #[derive(Clone)]
 struct TransitionState(NextTokens);
 
-impl TransitionState {
+impl State for TransitionState {
   fn predict(&self) -> impl Distribution<Token = ByteToken> {
     self.0.as_distribution()
   }
 
-  #[must_use]
   fn try_advance(&mut self, _: ByteToken) -> bool {
     false
   }
