@@ -15,7 +15,6 @@ pub struct ArrayDim {
   pub h: usize,
 }
 
-#[derive(Clone)]
 pub struct Array2D<T, const H: usize, const W: usize, const ALIGN: usize, I> {
   array: *mut T,
   _phony: PhantomData<I>,
@@ -32,6 +31,26 @@ impl<T, const H: usize, const W: usize, const ALIGN: usize, I> Array2D<T, H, W, 
       std::mem::align_of::<T>().max(ALIGN),
     )
     .unwrap()
+  }
+
+  pub fn slice(&self) -> &[T] {
+    unsafe { slice::from_raw_parts(self.array, H * W) }
+  }
+
+  pub fn slice_mut(&mut self) -> &mut [T] {
+    unsafe { slice::from_raw_parts_mut(self.array, H * W) }
+  }
+
+  pub fn at(&self, i: MemoryIndex) -> &T {
+    &self.slice()[i.0]
+  }
+
+  pub fn at_mut(&mut self, i: MemoryIndex) -> &mut T {
+    &mut self.slice_mut()[i.0]
+  }
+
+  pub fn slice_of_mut<const N: usize>(&mut self, i: MemoryIndex) -> &mut [T; N] {
+    self.slice_mut().slice_of_mut::<N>(i.0)
   }
 }
 
@@ -54,26 +73,6 @@ where
       array,
       _phony: PhantomData,
     }
-  }
-
-  pub fn slice(&self) -> &[T] {
-    unsafe { slice::from_raw_parts(self.array, H * W) }
-  }
-
-  pub fn slice_mut(&mut self) -> &mut [T] {
-    unsafe { slice::from_raw_parts_mut(self.array, H * W) }
-  }
-
-  pub fn at(&self, i: MemoryIndex) -> &T {
-    &self.slice()[i.0]
-  }
-
-  pub fn at_mut(&mut self, i: MemoryIndex) -> &mut T {
-    &mut self.slice_mut()[i.0]
-  }
-
-  pub fn slice_of_mut<const N: usize>(&mut self, i: MemoryIndex) -> &mut [T; N] {
-    self.slice_mut().slice_of_mut::<N>(i.0)
   }
 
   pub fn iter(&self) -> impl Iterator<Item = (LogicalCoord, &T)> {
@@ -104,6 +103,27 @@ impl<T, const H: usize, const W: usize, const ALIGN: usize, I> Drop for Array2D<
     }
     unsafe {
       dealloc(self.array as *mut u8, Self::layout());
+    }
+  }
+}
+
+impl<T, const H: usize, const W: usize, const ALIGN: usize, I> Clone for Array2D<T, H, W, ALIGN, I>
+where
+  T: Clone,
+{
+  fn clone(&self) -> Self {
+    let array = unsafe { alloc(Self::layout()) as *mut T };
+
+    for i in 0..H * W {
+      let v = self.at(MemoryIndex(i)).clone();
+      unsafe {
+        array.add(i).write(v);
+      }
+    }
+
+    Self {
+      array,
+      _phony: PhantomData,
     }
   }
 }

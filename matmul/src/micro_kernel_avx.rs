@@ -1,10 +1,10 @@
 use std::{arch::x86_64::*, hint::assert_unchecked};
 
+use crate::avx_util::F32_PER_YMM;
+
 pub const MICRO_KERNEL_W: usize = 4;
 pub const MICRO_KERNEL_H: usize = 16;
 pub const MICRO_KERNEL_OUT_SZ: usize = MICRO_KERNEL_H * MICRO_KERNEL_W;
-
-const F32_PER_YMM: usize = 8;
 
 struct Accumulator {
   outputs: [__m256; Self::N_OUTPUTS],

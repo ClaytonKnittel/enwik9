@@ -89,10 +89,13 @@ pub fn mul<const H: usize, const K: usize, const W: usize>(
 #[cfg(test)]
 mod tests {
   use googletest::prelude::*;
-  use rand::{Rng, RngExt, SeedableRng, rngs::StdRng};
+  use rand::{SeedableRng, rngs::StdRng};
   use std::borrow::Borrow;
 
-  use crate::index::{Indexer, LogicalCoord, RowMajorIndex};
+  use crate::{
+    index::{Indexer, LogicalCoord, RowMajorIndex},
+    test_util::random_matrix_pair,
+  };
 
   use super::*;
 
@@ -130,18 +133,11 @@ mod tests {
     }
   }
 
-  fn random_matrix<const H: usize, const W: usize, I: Indexer, R: Rng>(
-    rng: &mut R,
-  ) -> (Matrix<H, W, I>, Matrix<H, W, RowMajorIndex>) {
-    let inputs = [[(); W]; H].map(|row| row.map(|_| rng.random::<f32>()));
-    (Matrix::new(inputs), Matrix::new(inputs))
-  }
-
   fn do_matmul<const H: usize, const K: usize, const W: usize>(seed: u64) {
     let mut rng = StdRng::seed_from_u64(seed);
 
-    let (lhs, lhs_expected) = random_matrix::<H, K, _, _>(&mut rng);
-    let (rhs, rhs_expected) = random_matrix::<K, W, _, _>(&mut rng);
+    let (lhs, lhs_expected) = random_matrix_pair::<H, K, _, _>(&mut rng);
+    let (rhs, rhs_expected) = random_matrix_pair::<K, W, _, _>(&mut rng);
 
     let expected: Matrix<_, _, RowMajorIndex> = mul_naive(&lhs_expected, &rhs_expected);
     let p = lhs * rhs;

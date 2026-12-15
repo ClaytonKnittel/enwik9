@@ -1,18 +1,19 @@
 use std::{
+  arch::x86_64::*,
   fmt::Debug,
   ops::{Add, AddAssign, Index, IndexMut, Mul, Sub, SubAssign},
 };
 
 use crate::{
   array::Array2D,
-  index::{Indexer, LogicalCoord},
+  avx_util::F32_PER_YMM,
+  index::{Indexer, LogicalCoord, MemoryIndex},
   mul::{LhsMatrix, RhsMatrix, mul},
 };
 
 // Alignment required for _mm256_load_ps
 const MATRIX_ALIGN: usize = 32;
 
-#[derive(Clone)]
 pub struct Matrix<const H: usize, const W: usize, I> {
   elements: Array2D<f32, H, W, MATRIX_ALIGN, I>,
 }
@@ -60,6 +61,35 @@ where
 
   pub fn iter(&self) -> impl Iterator<Item = (LogicalCoord, f32)> {
     self.elements.iter().map(|(coord, &v)| (coord, v))
+  }
+
+  pub fn apply<F: FnMut(f32) -> f32>(&mut self, mut f: F) {
+    for (_, v) in self.array_mut().iter_mut() {
+      *v = f(*v);
+    }
+  }
+
+  /// # Safety
+  /// Requires AVX2 / FMA
+  #[target_feature(enable = "avx2,fma")]
+  pub fn apply_avx<F: FnMut(__m256) -> __m256>(&mut self, mut f: F) {
+    debug_assert!((H * W).is_multiple_of(F32_PER_YMM));
+    for i in (0..H * W).step_by(F32_PER_YMM) {
+      let p = self.array_mut().at_mut(MemoryIndex(i)) as *mut f32;
+      let v = unsafe { _mm256_load_ps(p) };
+      let v = f(v);
+      unsafe {
+        _mm256_store_ps(p, v);
+      }
+    }
+  }
+}
+
+impl<const H: usize, const W: usize, I> Clone for Matrix<H, W, I> {
+  fn clone(&self) -> Self {
+    Self {
+      elements: self.elements.clone(),
+    }
   }
 }
 

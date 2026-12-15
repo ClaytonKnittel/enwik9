@@ -4,7 +4,8 @@ use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_mai
 use matmul::{
   index::Indexer,
   matrix::Matrix,
-  mul::{LhsMatrix, RhsMatrix},
+  mul::{LhsIndexer, LhsMatrix, RhsMatrix},
+  silu::silu_fast_ps_avx2,
 };
 use rand::{Rng, RngExt};
 
@@ -98,5 +99,45 @@ fn bench_matmul(c: &mut Criterion) {
   });
 }
 
-criterion_group!(benches, bench_matmul);
+fn bench_silu(c: &mut Criterion) {
+  let mut rng = rand::rng();
+  let mut group = c.benchmark_group("silu");
+
+  group.throughput(Throughput::Elements(1));
+
+  group.bench_function("16_x_16", |b| {
+    b.iter_batched_ref(
+      || random_matrix::<16, 16, LhsIndexer, _>(&mut rng),
+      |m| {
+        unsafe { m.apply_avx(|v| silu_fast_ps_avx2(v)) };
+        black_box(m);
+      },
+      BatchSize::SmallInput,
+    );
+  });
+
+  group.bench_function("64_x_64", |b| {
+    b.iter_batched_ref(
+      || random_matrix::<64, 64, LhsIndexer, _>(&mut rng),
+      |m| {
+        unsafe { m.apply_avx(|v| silu_fast_ps_avx2(v)) };
+        black_box(m);
+      },
+      BatchSize::SmallInput,
+    );
+  });
+
+  group.bench_function("256_x_256", |b| {
+    b.iter_batched_ref(
+      || random_matrix::<256, 256, LhsIndexer, _>(&mut rng),
+      |m| {
+        unsafe { m.apply_avx(|v| silu_fast_ps_avx2(v)) };
+        black_box(m);
+      },
+      BatchSize::SmallInput,
+    );
+  });
+}
+
+criterion_group!(benches, bench_matmul, bench_silu);
 criterion_main!(benches);
