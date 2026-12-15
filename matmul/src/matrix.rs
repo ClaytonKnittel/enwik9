@@ -9,6 +9,7 @@ use crate::{
   avx_util::F32_PER_YMM,
   index::{Indexer, LogicalCoord, MemoryIndex},
   mul::{LhsMatrix, RhsMatrix, mul},
+  silu::silu_fast_ps_avx2,
 };
 
 // Alignment required for _mm256_load_ps
@@ -69,10 +70,8 @@ where
     }
   }
 
-  /// # Safety
-  /// Requires AVX2 / FMA
   #[target_feature(enable = "avx2,fma")]
-  pub fn apply_avx<F: FnMut(__m256) -> __m256>(&mut self, mut f: F) {
+  pub(crate) fn apply_avx<F: FnMut(__m256) -> __m256>(&mut self, mut f: F) {
     debug_assert!((H * W).is_multiple_of(F32_PER_YMM));
     for i in (0..H * W).step_by(F32_PER_YMM) {
       let p = self.array_mut().at_mut(MemoryIndex(i)) as *mut f32;
@@ -81,6 +80,35 @@ where
       unsafe {
         _mm256_store_ps(p, v);
       }
+    }
+  }
+
+  #[target_feature(enable = "avx2,fma")]
+  pub(crate) fn apply_avx_pair<F: FnMut(__m256, __m256) -> __m256>(
+    &mut self,
+    rhs: &Self,
+    mut f: F,
+  ) {
+    debug_assert!((H * W).is_multiple_of(F32_PER_YMM));
+    for i in (0..H * W).step_by(F32_PER_YMM) {
+      let lhs_p = self.array_mut().at_mut(MemoryIndex(i)) as *mut f32;
+      let lhs_v = unsafe { _mm256_load_ps(lhs_p) };
+      let rhs_p = rhs.array().at(MemoryIndex(i)) as *const f32;
+      let rhs_v = unsafe { _mm256_load_ps(rhs_p) };
+      let v = f(lhs_v, rhs_v);
+      unsafe {
+        _mm256_store_ps(lhs_p, v);
+      }
+    }
+  }
+
+  pub fn apply_silu(&mut self) {
+    unsafe { self.apply_avx(|v| silu_fast_ps_avx2(v)) };
+  }
+
+  pub fn element_wise_mul(&mut self, rhs: &Self) {
+    unsafe {
+      self.apply_avx_pair(rhs, |lhs, rhs| _mm256_mul_ps(lhs, rhs));
     }
   }
 }

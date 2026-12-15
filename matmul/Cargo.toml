@@ -12,5 +12,9 @@ googletest = "0.14.4"
 rand = "0.10.4"
 
 [[bench]]
+name = "inference"
+harness = false
+
+[[bench]]
 name = "matmul"
 harness = false

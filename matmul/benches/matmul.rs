@@ -5,7 +5,6 @@ use matmul::{
   index::Indexer,
   matrix::Matrix,
   mul::{LhsIndexer, LhsMatrix, RhsMatrix},
-  silu::silu_fast_ps_avx2,
 };
 use rand::{Rng, RngExt};
 
@@ -109,7 +108,7 @@ fn bench_silu(c: &mut Criterion) {
     b.iter_batched_ref(
       || random_matrix::<16, 16, LhsIndexer, _>(&mut rng),
       |m| {
-        unsafe { m.apply_avx(|v| silu_fast_ps_avx2(v)) };
+        m.apply_silu();
         black_box(m);
       },
       BatchSize::SmallInput,
@@ -120,7 +119,7 @@ fn bench_silu(c: &mut Criterion) {
     b.iter_batched_ref(
       || random_matrix::<64, 64, LhsIndexer, _>(&mut rng),
       |m| {
-        unsafe { m.apply_avx(|v| silu_fast_ps_avx2(v)) };
+        m.apply_silu();
         black_box(m);
       },
       BatchSize::SmallInput,
@@ -131,7 +130,7 @@ fn bench_silu(c: &mut Criterion) {
     b.iter_batched_ref(
       || random_matrix::<256, 256, LhsIndexer, _>(&mut rng),
       |m| {
-        unsafe { m.apply_avx(|v| silu_fast_ps_avx2(v)) };
+        m.apply_silu();
         black_box(m);
       },
       BatchSize::SmallInput,
