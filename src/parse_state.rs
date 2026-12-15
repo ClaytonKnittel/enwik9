@@ -156,7 +156,7 @@ enum PageState {
   /// "trictions>"
   RestrictionsPrefix(FixedTextState),
   RestrictionsState(RawTextState),
-  /// "/restrictions>\n    <re"
+  /// "/restrictions>\n    <rev"
   RestrictionsSuffix(FixedTextState),
 }
 
@@ -190,7 +190,7 @@ impl PageState {
   }
 
   fn restrictions_suffix() -> Self {
-    Self::RestrictionsSuffix(FixedTextState::from_str("/restrictions>\n    <re"))
+    Self::RestrictionsSuffix(FixedTextState::from_str("/restrictions>\n    <rev"))
   }
 
   fn restrictions_state() -> Self {
@@ -589,6 +589,21 @@ mod tests {
         <ip>201.252.7.13</ip>
       </contributor>
       <text xml:space="preserve" />
+    </revision>
+  </page>
+  <page>
+    <title>Ayn Rand</title>
+    <id>339</id>
+    <restrictions>edit=sysop:move=sysop</restrictions>
+    <revision>
+      <id>40260861</id>
+      <timestamp>2006-02-19T08:35:36Z</timestamp>
+      <contributor>
+        <username>Woohookitty</username>
+        <id>159678</id>
+      </contributor>
+      <text xml:space="preserve">{{protected}}
+{{Infobox_Philosopher |</text>
     </revision>
   </page>
   <page>
