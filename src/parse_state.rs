@@ -1,9 +1,24 @@
 use arithmetic_coder::{
-  distribution::{Distribution, OneOfDistribution},
+  distribution::{Distribution, EitherDistribution},
   prediction_model::PredictionModel,
 };
 
 use crate::{byte_distribution::ByteDistribution, byte_token::ByteToken};
+
+#[derive(Clone)]
+enum NextTokens {
+  Two((u8, u8)),
+  Three((u8, u8, u8)),
+}
+
+impl NextTokens {
+  fn as_distribution(&self) -> impl Distribution<Token = ByteToken> {
+    match self {
+      Self::Two((a, b)) => ByteDistribution::from_options(&[*a, *b]),
+      Self::Three((a, b, c)) => ByteDistribution::from_options(&[*a, *b, *c]),
+    }
+  }
+}
 
 #[derive(Clone)]
 struct FixedTextState {
@@ -18,24 +33,15 @@ impl FixedTextState {
   }
 
   fn predict(&self) -> impl Distribution<Token = ByteToken> {
+    debug_assert!(!self.text.is_empty());
     ByteDistribution::singleton(self.text[0])
   }
 
   #[must_use]
   fn try_advance(&mut self, token: ByteToken) -> bool {
-    if self.text.is_empty() {
-      return false;
-    }
-
-    debug_assert_eq!(
-      self.text[0],
-      token.to_byte(),
-      "{} vs {}",
-      self.text[0] as char,
-      token.to_byte() as char
-    );
+    debug_assert_eq!(self.text[0], token.to_byte());
     self.text = &self.text[1..];
-    true
+    !self.text.is_empty()
   }
 }
 
@@ -78,6 +84,20 @@ impl U32State {
   #[must_use]
   fn try_advance(&mut self, token: ByteToken) -> bool {
     token.to_byte().is_ascii_digit()
+  }
+}
+
+#[derive(Clone)]
+struct TransitionState(NextTokens);
+
+impl TransitionState {
+  fn predict(&self) -> impl Distribution<Token = ByteToken> {
+    self.0.as_distribution()
+  }
+
+  #[must_use]
+  fn try_advance(&mut self, _: ByteToken) -> bool {
+    false
   }
 }
 
@@ -126,15 +146,17 @@ enum PageState {
   /// "  <page>\n    <title>"
   TitlePrefix(FixedTextState),
   TitleState(RawTextState),
-  /// "</title>\n    <id>"
+  /// "/title>\n    <id>"
   IdPrefix(FixedTextState),
   IdState(U32State),
-  /// "</id>\n    <re"
+  /// "/id>\n    <re"
   IdSuffix(FixedTextState),
-  /// "strictions>"
+  /// 's' (restrictions) or 'v' (revision)
+  IdTransition(TransitionState),
+  /// "trictions>"
   RestrictionsPrefix(FixedTextState),
   RestrictionsState(RawTextState),
-  /// "</restrictions>\n    <re"
+  /// "/restrictions>\n    <re"
   RestrictionsSuffix(FixedTextState),
 }
 
@@ -148,7 +170,7 @@ impl PageState {
   }
 
   fn id_prefix() -> Self {
-    Self::IdPrefix(FixedTextState::from_str("</title>\n    <id>"))
+    Self::IdPrefix(FixedTextState::from_str("/title>\n    <id>"))
   }
 
   fn id_state() -> Self {
@@ -156,15 +178,19 @@ impl PageState {
   }
 
   fn id_suffix() -> Self {
-    Self::IdSuffix(FixedTextState::from_str("</id>\n    <re"))
+    Self::IdSuffix(FixedTextState::from_str("/id>\n    <re"))
+  }
+
+  fn id_transition() -> Self {
+    Self::IdTransition(TransitionState(NextTokens::Two((b's', b'v'))))
   }
 
   fn restrictions_prefix() -> Self {
-    Self::RestrictionsPrefix(FixedTextState::from_str("strictions>"))
+    Self::RestrictionsPrefix(FixedTextState::from_str("trictions>"))
   }
 
   fn restrictions_suffix() -> Self {
-    Self::RestrictionsSuffix(FixedTextState::from_str("</restrictions>\n    <re"))
+    Self::RestrictionsSuffix(FixedTextState::from_str("/restrictions>\n    <re"))
   }
 
   fn restrictions_state() -> Self {
@@ -174,48 +200,54 @@ impl PageState {
 
 #[derive(Clone)]
 enum RevisionState {
-  /// "vision>\n      <id>"
+  /// "ision>\n      <id>"
   IdPrefix(FixedTextState),
   IdState(U32State),
-  /// "</id>\n      <timestamp>"
+  /// "/id>\n      <timestamp>"
   TimestampPrefix(FixedTextState),
   TimestampState(RawTextState),
-  /// "</timestamp>\n      <contributor>\n        <"
+  /// "/timestamp>\n      <contributor>\n        <"
   ContributorPrefix(FixedTextState),
-  /// "username>"
+  /// 'i' (IP) or 'u' (username)
+  ContributorTransition(TransitionState),
+  /// "sername>"
   UsernamePrefix(FixedTextState),
   UsernameState(RawTextState),
-  /// "</username>\n        <id>"
+  /// "/username>\n        <id>"
   UserIdPrefix(FixedTextState),
   UserIdState(U32State),
-  /// "</id>\n      </contributor>\n      <"
+  /// "/id>\n      </contributor>\n      <"
   UserSuffix(FixedTextState),
-  /// "ip>"
+  /// "p>"
   IpPrefix(FixedTextState),
   IpState(RawTextState),
-  /// "</ip>\n      </contributor>\n      <"
+  /// "/ip>\n      </contributor>\n      <"
   IpSuffix(FixedTextState),
-  /// "minor />\n      <"
+  /// 'm' (minor), 'c' (comment), or 't' (text)
+  UserOrIpTransition(TransitionState),
+  /// "inor />\n      <"
   MinorTag(FixedTextState),
-  /// "comment>"
+  /// 'c' (comment) or 't' (text)
+  MinorTagTransition(TransitionState),
+  /// "omment>"
   CommentPrefix(FixedTextState),
   CommentState(RawTextState),
-  /// "</comment>\n      <"
+  /// "/comment>\n      <"
   CommentSuffix(FixedTextState),
-  /// "text xml:space=\"preserve\""
+  /// "ext xml:space=\"preserve\""
   TextPrefix(FixedTextState),
-  /// " />\n    </revision>\n"
+  /// '>' (populated) or ' ' (empty)
+  TextPrefixTransition(TransitionState),
+  /// "/>\n    </revision>\n  </page>\n"
   EmptyTextSuffix(FixedTextState),
-  /// ">"
-  PopulatedTextPrefix(FixedTextState),
   PopulatedTextState(RawTextState),
-  /// "</text>\n    </revision>\n"
+  /// "/text>\n    </revision>\n  </page>\n"
   PopulatedTextSuffix(FixedTextState),
 }
 
 impl RevisionState {
   fn id_prefix() -> Self {
-    Self::IdPrefix(FixedTextState::from_str("vision>\n      <id>"))
+    Self::IdPrefix(FixedTextState::from_str("ision>\n      <id>"))
   }
 
   fn id_state() -> Self {
@@ -223,7 +255,7 @@ impl RevisionState {
   }
 
   fn timestamp_prefix() -> Self {
-    Self::TimestampPrefix(FixedTextState::from_str("</id>\n      <timestamp>"))
+    Self::TimestampPrefix(FixedTextState::from_str("/id>\n      <timestamp>"))
   }
 
   fn timestamp_state() -> Self {
@@ -232,12 +264,16 @@ impl RevisionState {
 
   fn contributor_prefix() -> Self {
     Self::ContributorPrefix(FixedTextState::from_str(
-      "</timestamp>\n      <contributor>\n        <",
+      "/timestamp>\n      <contributor>\n        <",
     ))
   }
 
+  fn contributor_transition() -> Self {
+    Self::ContributorTransition(TransitionState(NextTokens::Two((b'i', b'u'))))
+  }
+
   fn username_prefix() -> Self {
-    Self::UsernamePrefix(FixedTextState::from_str("username>"))
+    Self::UsernamePrefix(FixedTextState::from_str("sername>"))
   }
 
   fn username_state() -> Self {
@@ -245,7 +281,7 @@ impl RevisionState {
   }
 
   fn user_id_prefix() -> Self {
-    Self::UserIdPrefix(FixedTextState::from_str("</username>\n        <id>"))
+    Self::UserIdPrefix(FixedTextState::from_str("/username>\n        <id>"))
   }
 
   fn user_id_state() -> Self {
@@ -254,12 +290,12 @@ impl RevisionState {
 
   fn user_suffix() -> Self {
     Self::UserSuffix(FixedTextState::from_str(
-      "</id>\n      </contributor>\n      <",
+      "/id>\n      </contributor>\n      <",
     ))
   }
 
   fn ip_prefix() -> Self {
-    Self::IpPrefix(FixedTextState::from_str("ip>"))
+    Self::IpPrefix(FixedTextState::from_str("p>"))
   }
 
   fn ip_state() -> Self {
@@ -268,16 +304,24 @@ impl RevisionState {
 
   fn ip_suffix() -> Self {
     Self::IpSuffix(FixedTextState::from_str(
-      "</ip>\n      </contributor>\n      <",
+      "/ip>\n      </contributor>\n      <",
     ))
   }
 
+  fn user_or_ip_transition() -> Self {
+    Self::UserOrIpTransition(TransitionState(NextTokens::Three((b'c', b'm', b't'))))
+  }
+
   fn minor_tag() -> Self {
-    Self::MinorTag(FixedTextState::from_str("minor />\n      <"))
+    Self::MinorTag(FixedTextState::from_str("inor />\n      <"))
+  }
+
+  fn minor_tag_transition() -> Self {
+    Self::MinorTagTransition(TransitionState(NextTokens::Two((b'c', b't'))))
   }
 
   fn comment_prefix() -> Self {
-    Self::CommentPrefix(FixedTextState::from_str("comment>"))
+    Self::CommentPrefix(FixedTextState::from_str("omment>"))
   }
 
   fn comment_state() -> Self {
@@ -285,19 +329,19 @@ impl RevisionState {
   }
 
   fn comment_suffix() -> Self {
-    Self::CommentSuffix(FixedTextState::from_str("</comment>\n      <"))
+    Self::CommentSuffix(FixedTextState::from_str("/comment>\n      <t"))
   }
 
   fn text_prefix() -> Self {
-    Self::TextPrefix(FixedTextState::from_str("text xml:space=\"preserve\""))
+    Self::TextPrefix(FixedTextState::from_str("ext xml:space=\"preserve\""))
+  }
+
+  fn text_prefix_transition() -> Self {
+    Self::TextPrefixTransition(TransitionState(NextTokens::Two((b' ', b'>'))))
   }
 
   fn empty_text_suffix() -> Self {
-    Self::EmptyTextSuffix(FixedTextState::from_str(" />\n    </revision>\n"))
-  }
-
-  fn populated_text_prefix() -> Self {
-    Self::PopulatedTextPrefix(FixedTextState::from_str(">"))
+    Self::EmptyTextSuffix(FixedTextState::from_str("/>\n    </revision>\n  </page>\n"))
   }
 
   fn populated_text_state() -> Self {
@@ -306,7 +350,7 @@ impl RevisionState {
 
   fn populated_text_suffix() -> Self {
     Self::PopulatedTextSuffix(FixedTextState::from_str(
-      "</text>\n    </revision>\n  </page>\n",
+      "/text>\n    </revision>\n  </page>\n",
     ))
   }
 }
@@ -359,12 +403,18 @@ impl PredictionModel for EnwikParseState {
         | RevisionState::CommentSuffix(state)
         | RevisionState::TextPrefix(state)
         | RevisionState::EmptyTextSuffix(state)
-        | RevisionState::PopulatedTextPrefix(state)
         | RevisionState::PopulatedTextSuffix(state),
-      ) => OneOfDistribution::First(state.predict()),
+      ) => EitherDistribution::Left(EitherDistribution::Left(state.predict())),
+      EnwikState::Page(PageState::IdTransition(state))
+      | EnwikState::Revision(
+        RevisionState::ContributorTransition(state)
+        | RevisionState::UserOrIpTransition(state)
+        | RevisionState::MinorTagTransition(state)
+        | RevisionState::TextPrefixTransition(state),
+      ) => EitherDistribution::Left(EitherDistribution::Right(state.predict())),
       EnwikState::Page(PageState::IdState(state))
       | EnwikState::Revision(RevisionState::IdState(state) | RevisionState::UserIdState(state)) => {
-        OneOfDistribution::Second(state.predict())
+        EitherDistribution::Right(EitherDistribution::Left(state.predict()))
       }
       EnwikState::Page(PageState::TitleState(state) | PageState::RestrictionsState(state))
       | EnwikState::Revision(
@@ -373,7 +423,7 @@ impl PredictionModel for EnwikParseState {
         | RevisionState::IpState(state)
         | RevisionState::CommentState(state)
         | RevisionState::PopulatedTextState(state),
-      ) => OneOfDistribution::Third(state.predict()),
+      ) => EitherDistribution::Right(EitherDistribution::Right(state.predict())),
     }
   }
 
@@ -384,7 +434,7 @@ impl PredictionModel for EnwikParseState {
           $($($parent_state($state(state)) => {
             if !state.try_advance(token) {
               self.state = $next;
-              self.advance(token);
+              // self.advance(token);
             }
           })+)+
         }
@@ -400,7 +450,8 @@ impl PredictionModel for EnwikParseState {
         PageState::TitleState => EnwikState::Page(PageState::id_prefix()),
         PageState::IdPrefix => EnwikState::Page(PageState::id_state()),
         PageState::IdState => EnwikState::Page(PageState::id_suffix()),
-        PageState::IdSuffix => match token.to_byte() {
+        PageState::IdSuffix => EnwikState::Page(PageState::id_transition()),
+        PageState::IdTransition => match token.to_byte() {
           b's' => EnwikState::Page(PageState::restrictions_prefix()),
           b'v' => EnwikState::Revision(RevisionState::id_prefix()),
           _ => unreachable!(),
@@ -414,7 +465,8 @@ impl PredictionModel for EnwikParseState {
         RevisionState::IdState => EnwikState::Revision(RevisionState::timestamp_prefix()),
         RevisionState::TimestampPrefix => EnwikState::Revision(RevisionState::timestamp_state()),
         RevisionState::TimestampState => EnwikState::Revision(RevisionState::contributor_prefix()),
-        RevisionState::ContributorPrefix => match token.to_byte() {
+        RevisionState::ContributorPrefix => EnwikState::Revision(RevisionState::contributor_transition()),
+        RevisionState::ContributorTransition => match token.to_byte() {
           b'u' => EnwikState::Revision(RevisionState::username_prefix()),
           b'i' => EnwikState::Revision(RevisionState::ip_prefix()),
           _ => unreachable!(),
@@ -424,23 +476,21 @@ impl PredictionModel for EnwikParseState {
         RevisionState::UsernameState => EnwikState::Revision(RevisionState::user_id_prefix()),
         RevisionState::UserIdPrefix => EnwikState::Revision(RevisionState::user_id_state()),
         RevisionState::UserIdState => EnwikState::Revision(RevisionState::user_suffix()),
-        RevisionState::UserSuffix => match token.to_byte() {
-          b'm' => EnwikState::Revision(RevisionState::minor_tag()),
-          b'c' => EnwikState::Revision(RevisionState::comment_prefix()),
-          b't' => EnwikState::Revision(RevisionState::text_prefix()),
-          _ => unreachable!(),
-        },
+        RevisionState::UserSuffix => EnwikState::Revision(RevisionState::user_or_ip_transition()),
 
         RevisionState::IpPrefix => EnwikState::Revision(RevisionState::ip_state()),
         RevisionState::IpState => EnwikState::Revision(RevisionState::ip_suffix()),
-        RevisionState::IpSuffix => match token.to_byte() {
+        RevisionState::IpSuffix => EnwikState::Revision(RevisionState::user_or_ip_transition()),
+
+        RevisionState::UserOrIpTransition => match token.to_byte() {
           b'm' => EnwikState::Revision(RevisionState::minor_tag()),
           b'c' => EnwikState::Revision(RevisionState::comment_prefix()),
           b't' => EnwikState::Revision(RevisionState::text_prefix()),
           _ => unreachable!(),
         },
 
-        RevisionState::MinorTag => match token.to_byte() {
+        RevisionState::MinorTag => EnwikState::Revision(RevisionState::minor_tag_transition()),
+        RevisionState::MinorTagTransition => match token.to_byte() {
           b'c' => EnwikState::Revision(RevisionState::comment_prefix()),
           b't' => EnwikState::Revision(RevisionState::text_prefix()),
           _ => unreachable!(),
@@ -450,15 +500,15 @@ impl PredictionModel for EnwikParseState {
         RevisionState::CommentState => EnwikState::Revision(RevisionState::comment_suffix()),
         RevisionState::CommentSuffix => EnwikState::Revision(RevisionState::text_prefix()),
 
-        RevisionState::TextPrefix => match token.to_byte() {
+        RevisionState::TextPrefix => EnwikState::Revision(RevisionState::text_prefix_transition()),
+        RevisionState::TextPrefixTransition => match token.to_byte() {
           b' ' => EnwikState::Revision(RevisionState::empty_text_suffix()),
-          b'>' => EnwikState::Revision(RevisionState::populated_text_prefix()),
+          b'>' => EnwikState::Revision(RevisionState::populated_text_state()),
           _ => unreachable!(),
         },
 
         RevisionState::EmptyTextSuffix => EnwikState::Page(PageState::title_prefix()),
 
-        RevisionState::PopulatedTextPrefix => EnwikState::Revision(RevisionState::populated_text_state()),
         RevisionState::PopulatedTextState => EnwikState::Revision(RevisionState::populated_text_suffix()),
         RevisionState::PopulatedTextSuffix => EnwikState::Page(PageState::title_prefix())
       }
@@ -513,6 +563,32 @@ mod tests {
         <id>614213</id>
       </contributor>
       <text xml:space="preserve">#REDIRECT [[AAA]]</text>
+    </revision>
+  </page>
+  <page>
+    <title>Albedo</title>
+    <id>39</id>
+    <revision>
+      <id>41496222</id>
+      <timestamp>2006-02-27T19:32:46Z</timestamp>
+      <contributor>
+        <ip>24.119.3.44</ip>
+      </contributor>
+      <text xml:space="preserve">{{otheruses}}
+
+'''Albedo''' is the measure of [[reflectivity]] of a surface or body.</text>
+    </revision>
+  </page>
+  <page>
+    <title>ComputinG</title>
+    <id>5055</id>
+    <revision>
+      <id>41913970</id>
+      <timestamp>2006-03-02T16:07:02Z</timestamp>
+      <contributor>
+        <ip>201.252.7.13</ip>
+      </contributor>
+      <text xml:space="preserve" />
     </revision>
   </page>
   <page>

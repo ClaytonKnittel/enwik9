@@ -49,6 +49,36 @@ impl ByteDistribution {
       }),
     }
   }
+
+  pub fn from_options(bytes: &[u8]) -> Self {
+    debug_assert!(bytes.is_sorted_by(|a, b| a < b));
+
+    let mut i = 0;
+    Self {
+      buffer: [(); ByteToken::N_VALUES].enumerate_map(|byte, _| {
+        if i == bytes.len() {
+          return SampleRange {
+            c: Fixed32::one(),
+            p: Fixed32::zero(),
+          };
+        }
+
+        let c = Fixed32::frac(i as u64, bytes.len() as u64);
+        if byte == bytes[i] as usize {
+          i += 1;
+          SampleRange {
+            c,
+            p: Fixed32::frac(i as u64, bytes.len() as u64) - c,
+          }
+        } else {
+          SampleRange {
+            c,
+            p: Fixed32::zero(),
+          }
+        }
+      }),
+    }
+  }
 }
 
 impl Distribution for ByteDistribution {
