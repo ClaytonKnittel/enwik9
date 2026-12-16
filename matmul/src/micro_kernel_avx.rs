@@ -1,12 +1,48 @@
 use std::{arch::x86_64::*, hint::assert_unchecked};
 
-use crate::avx_util::F32_PER_YMM;
+use crate::avx_util::{F32_PER_YMM, split256_ps};
 
 pub const MICRO_KERNEL_W: usize = 4;
 pub const MICRO_KERNEL_H: usize = 16;
-pub const MICRO_KERNEL_OUT_SZ: usize = MICRO_KERNEL_H * MICRO_KERNEL_W;
 
-struct Accumulator {
+pub trait WriteBatch {
+  unsafe fn write(&self, acc: Accumulator, out_ptr: *mut f32);
+}
+
+pub struct LhsOutput;
+impl WriteBatch for LhsOutput {
+  #[target_feature(enable = "fma")]
+  #[allow(unsafe_op_in_unsafe_fn)]
+  unsafe fn write(&self, acc: Accumulator, out_ptr: *mut f32) {
+    for (i, output) in acc.outputs.into_iter().enumerate() {
+      _mm256_store_ps(out_ptr.add(i * F32_PER_YMM), output);
+    }
+  }
+}
+
+pub struct RhsTransposeOutput {
+  pub row_width: usize,
+}
+impl WriteBatch for RhsTransposeOutput {
+  #[target_feature(enable = "fma")]
+  #[allow(unsafe_op_in_unsafe_fn)]
+  unsafe fn write(&self, acc: Accumulator, mut out_ptr: *mut f32) {
+    let offset = self.row_width * MICRO_KERNEL_W;
+    for i in (0..Accumulator::N_OUTPUTS).step_by(2) {
+      let (l, h) = split256_ps(acc.outputs[i]);
+      _mm_store_ps(out_ptr, l);
+      _mm_store_ps(out_ptr.add(offset), h);
+
+      let (l, h) = split256_ps(acc.outputs[i + 1]);
+      _mm_store_ps(out_ptr.add(2 * offset), l);
+      _mm_store_ps(out_ptr.add(3 * offset), h);
+
+      out_ptr = out_ptr.add(MICRO_KERNEL_W);
+    }
+  }
+}
+
+pub struct Accumulator {
   outputs: [__m256; Self::N_OUTPUTS],
 }
 
@@ -54,14 +90,6 @@ impl Accumulator {
     self.add_product_to::<6>(lhs_v1, r4);
     self.add_product_to::<7>(lhs_v2, r4);
   }
-
-  #[target_feature(enable = "fma")]
-  #[allow(unsafe_op_in_unsafe_fn)]
-  unsafe fn write(self, out_ptr: *mut f32) {
-    for (i, output) in self.outputs.into_iter().enumerate() {
-      _mm256_store_ps(out_ptr.add(i * F32_PER_YMM), output);
-    }
-  }
 }
 
 #[target_feature(enable = "fma")]
@@ -75,11 +103,12 @@ unsafe fn mul_micro_kernel_row(acc: &mut Accumulator, lhs: *const f32, rhs: *con
 
 #[target_feature(enable = "fma")]
 #[allow(unsafe_op_in_unsafe_fn)]
-unsafe fn mul_micro_kernel_avx(
+unsafe fn mul_micro_kernel_avx<Output: WriteBatch>(
   lhs: *const f32,
   rhs: *const f32,
-  out: &mut [f32; MICRO_KERNEL_OUT_SZ],
+  out: *mut f32,
   k_c: usize,
+  batch_writer: Output,
 ) {
   assert_unchecked(k_c != 0);
   const UNROLL_N: usize = 8;
@@ -110,12 +139,18 @@ unsafe fn mul_micro_kernel_avx(
     k += UNROLL_N;
   }
 
-  acc.write(out as *mut f32);
+  batch_writer.write(acc, out);
 }
 
 #[target_feature(enable = "fma")]
-pub fn mul_micro_kernel(lhs: &[f32], rhs: &[f32], out: &mut [f32; MICRO_KERNEL_OUT_SZ], k: usize) {
-  unsafe { mul_micro_kernel_avx(lhs.as_ptr(), rhs.as_ptr(), out, k) };
+pub fn mul_micro_kernel<Output: WriteBatch>(
+  lhs: &[f32],
+  rhs: &[f32],
+  out: *mut f32,
+  k: usize,
+  batch_writer: Output,
+) {
+  unsafe { mul_micro_kernel_avx(lhs.as_ptr(), rhs.as_ptr(), out, k, batch_writer) };
 }
 
 #[cfg(test)]
@@ -124,12 +159,7 @@ mod tests {
   use googletest::prelude::*;
   use rand::{RngExt, SeedableRng, rngs::StdRng};
 
-  fn mul_micro_kernel_naive(
-    lhs: &[f32],
-    rhs: &[f32],
-    out: &mut [f32; MICRO_KERNEL_OUT_SZ],
-    k_c: usize,
-  ) {
+  fn mul_micro_kernel_naive(lhs: &[f32], rhs: &[f32], out: &mut [f32], k_c: usize) {
     for r in 0..MICRO_KERNEL_H {
       for c in 0..MICRO_KERNEL_W {
         out[r + c * MICRO_KERNEL_H] += (0..k_c)
@@ -153,11 +183,54 @@ mod tests {
     let lhs = FloatArray([(); MICRO_KERNEL_H * K].map(|_| rng.random::<f32>()));
     let rhs = FloatArray([(); MICRO_KERNEL_W * K].map(|_| rng.random::<f32>()));
 
-    let mut out = FloatArray([0.; MICRO_KERNEL_OUT_SZ]);
-    unsafe { mul_micro_kernel(&lhs.0, &rhs.0, &mut out.0, K) };
+    let mut out = FloatArray([0.; MICRO_KERNEL_H * MICRO_KERNEL_W]);
+    unsafe { mul_micro_kernel(&lhs.0, &rhs.0, out.0.as_mut_ptr(), K, LhsOutput) };
 
-    let mut expected = FloatArray([0.; MICRO_KERNEL_OUT_SZ]);
+    let mut expected = FloatArray([0.; MICRO_KERNEL_H * MICRO_KERNEL_W]);
     mul_micro_kernel_naive(&lhs.0, &rhs.0, &mut expected.0, K);
+
+    expect_that!(out.0, pointwise!(approx_eq, expected.0));
+  }
+
+  fn mul_micro_kernel_naive_rhs_out(lhs: &[f32], rhs: &[f32], out: &mut [f32], k_c: usize) {
+    for r in 0..MICRO_KERNEL_H {
+      for c in 0..MICRO_KERNEL_W {
+        let i = (r % MICRO_KERNEL_W)
+          + c * MICRO_KERNEL_W
+          + (r / MICRO_KERNEL_W) * MICRO_KERNEL_W * MICRO_KERNEL_W;
+        out[i] += (0..k_c)
+          .map(|k| {
+            let l = lhs[r + k * MICRO_KERNEL_H];
+            let r = rhs[c + k * MICRO_KERNEL_W];
+            l * r
+          })
+          .sum::<f32>();
+      }
+    }
+  }
+
+  #[gtest]
+  fn test_micro_kernel_rhs_out() {
+    let mut rng = StdRng::seed_from_u64(0x10923874_abcdef45);
+    const K: usize = 64;
+    let lhs = FloatArray([(); MICRO_KERNEL_H * K].map(|_| rng.random::<f32>()));
+    let rhs = FloatArray([(); MICRO_KERNEL_W * K].map(|_| rng.random::<f32>()));
+
+    let mut out = FloatArray([0.; MICRO_KERNEL_H * MICRO_KERNEL_W]);
+    unsafe {
+      mul_micro_kernel(
+        &lhs.0,
+        &rhs.0,
+        out.0.as_mut_ptr(),
+        K,
+        RhsTransposeOutput {
+          row_width: MICRO_KERNEL_W,
+        },
+      )
+    };
+
+    let mut expected = FloatArray([0.; MICRO_KERNEL_H * MICRO_KERNEL_W]);
+    mul_micro_kernel_naive_rhs_out(&lhs.0, &rhs.0, &mut expected.0, K);
 
     expect_that!(out.0, pointwise!(approx_eq, expected.0));
   }

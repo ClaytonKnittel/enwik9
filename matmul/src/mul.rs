@@ -2,13 +2,21 @@ use cknittel_util::debug_assert_lt;
 
 use crate::{
   array::ArrayDim,
-  index::{Indexer, LogicalCoord, MemoryIndex, TransposeOf},
+  index::{
+    Indexer,
+    coord::{LogicalCoord, MemoryIndex},
+    transpose::Transposed,
+  },
   matrix::Matrix,
-  micro_kernel_avx::{MICRO_KERNEL_H, MICRO_KERNEL_OUT_SZ, MICRO_KERNEL_W, mul_micro_kernel},
+  micro_kernel_avx::{
+    LhsOutput, MICRO_KERNEL_H, MICRO_KERNEL_W, RhsTransposeOutput, mul_micro_kernel,
+  },
 };
 
 pub struct StripedIndexer<const STRIP_H: usize>;
 impl<const STRIP_H: usize> Indexer for StripedIndexer<STRIP_H> {
+  type Transposed = Transposed<Self>;
+
   fn to_raw(coord: LogicalCoord, dim: ArrayDim) -> MemoryIndex {
     debug_assert_lt!(coord.r, dim.h);
     debug_assert_lt!(coord.c, dim.w);
@@ -42,15 +50,18 @@ impl<const STRIP_H: usize> Indexer for StripedIndexer<STRIP_H> {
 }
 
 pub type LhsIndexer = StripedIndexer<MICRO_KERNEL_H>;
-pub type RhsIndexer = TransposeOf<StripedIndexer<MICRO_KERNEL_W>>;
+pub type RhsIndexer = Transposed<StripedIndexer<MICRO_KERNEL_W>>;
 
 pub type LhsMatrix<const H: usize, const W: usize> = Matrix<H, W, LhsIndexer>;
 pub type RhsMatrix<const H: usize, const W: usize> = Matrix<H, W, RhsIndexer>;
+pub type TransposedLhsMatrix<const H: usize, const W: usize> = Matrix<H, W, Transposed<LhsIndexer>>;
+pub type TransposedRhsMatrix<const H: usize, const W: usize> =
+  Matrix<H, W, StripedIndexer<MICRO_KERNEL_W>>;
 
 /// # Safety
 /// only safe to call when "fma" CPU feature is available.
 #[target_feature(enable = "fma")]
-pub fn mul<const H: usize, const K: usize, const W: usize>(
+pub fn mul_l_r_l<const H: usize, const K: usize, const W: usize>(
   lhs: &LhsMatrix<H, K>,
   rhs: &RhsMatrix<K, W>,
   out: &mut LhsMatrix<H, W>,
@@ -63,6 +74,8 @@ pub fn mul<const H: usize, const K: usize, const W: usize>(
   let lhs_dim = ArrayDim { h: H, w: K };
   let rhs_dim = ArrayDim { h: K, w: W };
   let out_dim = ArrayDim { h: H, w: W };
+
+  let out = out.array_mut().slice_mut().as_mut_ptr();
 
   for outer_r in (0..H).step_by(MICRO_KERNEL_H) {
     for outer_c in (0..W).step_by(MICRO_KERNEL_W) {
@@ -79,8 +92,51 @@ pub fn mul<const H: usize, const K: usize, const W: usize>(
       mul_micro_kernel(
         &lhs.array().slice()[lhs_i.0..lhs_i.0 + K * MICRO_KERNEL_H],
         &rhs.array().slice()[rhs_i.0..rhs_i.0 + K * MICRO_KERNEL_W],
-        out.array_mut().slice_of_mut::<MICRO_KERNEL_OUT_SZ>(out_i),
+        unsafe { out.add(out_i.0) },
         K,
+        LhsOutput,
+      );
+    }
+  }
+}
+
+/// # Safety
+/// only safe to call when "fma" CPU feature is available.
+#[target_feature(enable = "fma")]
+pub fn mul_l_r_rt<const H: usize, const K: usize, const W: usize>(
+  lhs: &LhsMatrix<H, K>,
+  rhs: &RhsMatrix<K, W>,
+  out: &mut TransposedRhsMatrix<H, W>,
+) {
+  debug_assert!(H.is_multiple_of(MICRO_KERNEL_H));
+  debug_assert!(W.is_multiple_of(MICRO_KERNEL_W));
+
+  debug_assert!(out.array().iter().all(|(_, &v)| v == 0.));
+
+  let lhs_dim = ArrayDim { h: H, w: K };
+  let rhs_dim = ArrayDim { h: K, w: W };
+  let out_dim = ArrayDim { h: H, w: W };
+
+  let out = out.array_mut().slice_mut().as_mut_ptr();
+
+  for outer_r in (0..H).step_by(MICRO_KERNEL_H) {
+    for outer_c in (0..W).step_by(MICRO_KERNEL_W) {
+      let lhs_i = LhsIndexer::to_raw(LogicalCoord { r: outer_r, c: 0 }, lhs_dim);
+      let rhs_i = RhsIndexer::to_raw(LogicalCoord { r: 0, c: outer_c }, rhs_dim);
+      let out_i = LhsIndexer::to_raw(
+        LogicalCoord {
+          r: outer_r,
+          c: outer_c,
+        },
+        out_dim,
+      );
+
+      mul_micro_kernel(
+        &lhs.array().slice()[lhs_i.0..lhs_i.0 + K * MICRO_KERNEL_H],
+        &rhs.array().slice()[rhs_i.0..rhs_i.0 + K * MICRO_KERNEL_W],
+        unsafe { out.add(out_i.0) },
+        K,
+        RhsTransposeOutput { row_width: W },
       );
     }
   }
@@ -92,10 +148,7 @@ mod tests {
   use rand::{SeedableRng, rngs::StdRng};
   use std::borrow::Borrow;
 
-  use crate::{
-    index::{Indexer, LogicalCoord, RowMajorIndex},
-    test_util::random_matrix_pair,
-  };
+  use crate::{index::RowMajorIndex, test_util::random_matrix_pair};
 
   use super::*;
 

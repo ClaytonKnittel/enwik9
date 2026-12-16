@@ -7,8 +7,11 @@ use std::{
 use crate::{
   array::Array2D,
   avx_util::F32_PER_YMM,
-  index::{Indexer, LogicalCoord, MemoryIndex},
-  mul::{LhsMatrix, RhsMatrix, mul},
+  index::{
+    Indexer,
+    coord::{LogicalCoord, MemoryIndex},
+  },
+  mul::{LhsMatrix, RhsMatrix, TransposedRhsMatrix, mul_l_r_l, mul_l_r_rt},
   silu::silu_fast_ps_avx2,
 };
 
@@ -111,6 +114,29 @@ where
       self.apply_avx_pair(rhs, |lhs, rhs| _mm256_mul_ps(lhs, rhs));
     }
   }
+
+  pub fn transpose(self) -> Matrix<W, H, I::Transposed> {
+    Matrix {
+      elements: self.elements.transpose(),
+    }
+  }
+}
+
+impl<const H: usize, const W: usize> LhsMatrix<H, W> {
+  pub fn mul_l<const OTHER_W: usize>(&self, rhs: &RhsMatrix<W, OTHER_W>) -> LhsMatrix<H, OTHER_W> {
+    let mut out = Matrix::from_fn(|_| 0.);
+    unsafe { mul_l_r_l(self, rhs, &mut out) };
+    out
+  }
+
+  pub fn mul_rt<const OTHER_W: usize>(
+    &self,
+    rhs: &RhsMatrix<W, OTHER_W>,
+  ) -> TransposedRhsMatrix<H, OTHER_W> {
+    let mut out = Matrix::from_fn(|_| 0.);
+    unsafe { mul_l_r_rt(self, rhs, &mut out) };
+    out
+  }
 }
 
 impl<const H: usize, const W: usize, I> Clone for Matrix<H, W, I> {
@@ -171,9 +197,7 @@ impl<const H: usize, const K: usize, const W: usize> Mul<&RhsMatrix<K, W>> for &
   type Output = LhsMatrix<H, W>;
 
   fn mul(self, rhs: &RhsMatrix<K, W>) -> Self::Output {
-    let mut out = Matrix::from_fn(|_| 0.);
-    unsafe { mul(self, rhs, &mut out) };
-    out
+    self.mul_l(rhs)
   }
 }
 
@@ -183,7 +207,7 @@ impl<const H: usize, const K: usize, const W: usize> Mul<&mut RhsMatrix<K, W>>
   type Output = LhsMatrix<H, W>;
 
   fn mul(self, rhs: &mut RhsMatrix<K, W>) -> Self::Output {
-    &*self * &*rhs
+    self.mul_l(rhs)
   }
 }
 
@@ -191,7 +215,7 @@ impl<const H: usize, const K: usize, const W: usize> Mul<RhsMatrix<K, W>> for Lh
   type Output = LhsMatrix<H, W>;
 
   fn mul(self, rhs: RhsMatrix<K, W>) -> Self::Output {
-    &self * &rhs
+    self.mul_l(&rhs)
   }
 }
 

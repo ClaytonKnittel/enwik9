@@ -1,13 +1,13 @@
 use std::hint::black_box;
 
-use matmul::matrix::Matrix;
+use matmul::{matrix::Matrix, mul::RhsMatrix};
 
 fn do_inference_pass() {
   const BATCH_SIZE: usize = 32;
   let input_batch = Matrix::new([[0.; 256]; BATCH_SIZE]);
-  let w1 = Matrix::new([[0.; 768]; 256]);
-  let w2 = Matrix::new([[0.; 768]; 256]);
-  let w3 = Matrix::new([[0.; 256]; 768]);
+  let w1 = RhsMatrix::new([[0.; 768]; 256]);
+  let w2 = RhsMatrix::new([[0.; 768]; 256]);
+  let w3 = RhsMatrix::new([[0.; 256]; 768]);
   black_box((&input_batch, &w1, &w2, &w3));
 
   let x1 = &input_batch * &w1;

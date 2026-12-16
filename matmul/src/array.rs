@@ -1,13 +1,17 @@
 use std::{
   alloc::{Layout, alloc, dealloc},
   marker::PhantomData,
+  mem::ManuallyDrop,
   ops::{Index, IndexMut},
   slice,
 };
 
 use cknittel_util::array_slice_of::ArraySliceOf;
 
-use crate::index::{Indexer, LogicalCoord, MemoryIndex};
+use crate::index::{
+  Indexer,
+  coord::{LogicalCoord, MemoryIndex},
+};
 
 #[derive(Clone, Copy)]
 pub struct ArrayDim {
@@ -90,6 +94,15 @@ where
       .enumerate()
       .map(|(i, v)| (I::to_logical(MemoryIndex(i), Self::dim()), v))
   }
+
+  pub fn transpose(self) -> Array2D<T, W, H, ALIGN, I::Transposed> {
+    // Skip dropping `self` since we are taking ownership of its backing array
+    let s = ManuallyDrop::new(self);
+    Array2D {
+      array: s.array,
+      _phony: PhantomData,
+    }
+  }
 }
 
 impl<T, const H: usize, const W: usize, const ALIGN: usize, I> Drop for Array2D<T, H, W, ALIGN, I> {
@@ -154,6 +167,8 @@ where
 
 #[cfg(test)]
 mod tests {
+  use std::any::Any;
+
   use crate::index::RowMajorIndex;
   use googletest::prelude::*;
 
@@ -170,5 +185,42 @@ mod tests {
     expect_eq!(array[LogicalCoord { r: 1, c: 0 }], 10);
     expect_eq!(array[LogicalCoord { r: 1, c: 1 }], 11);
     expect_eq!(array[LogicalCoord { r: 1, c: 2 }], 12);
+  }
+
+  #[gtest]
+  fn test_transpose() {
+    let array =
+      Array2D::<u32, 2, 3, 4, RowMajorIndex>::from_fn(|LogicalCoord { r, c }| (10 * r + c) as u32);
+
+    expect_eq!(array[LogicalCoord { r: 0, c: 0 }], 0);
+    expect_eq!(array[LogicalCoord { r: 0, c: 1 }], 1);
+    expect_eq!(array[LogicalCoord { r: 0, c: 2 }], 2);
+    expect_eq!(array[LogicalCoord { r: 1, c: 0 }], 10);
+    expect_eq!(array[LogicalCoord { r: 1, c: 1 }], 11);
+    expect_eq!(array[LogicalCoord { r: 1, c: 2 }], 12);
+
+    let array = array.transpose();
+    expect_eq!(array[LogicalCoord { r: 0, c: 0 }], 0);
+    expect_eq!(array[LogicalCoord { r: 0, c: 1 }], 10);
+    expect_eq!(array[LogicalCoord { r: 1, c: 0 }], 1);
+    expect_eq!(array[LogicalCoord { r: 1, c: 1 }], 11);
+    expect_eq!(array[LogicalCoord { r: 2, c: 0 }], 2);
+    expect_eq!(array[LogicalCoord { r: 2, c: 1 }], 12);
+  }
+
+  #[gtest]
+  fn transpose_of_transpose_eq_self() {
+    let array =
+      Array2D::<u32, 2, 3, 4, RowMajorIndex>::from_fn(|LogicalCoord { r, c }| (10 * r + c) as u32);
+    let expected_id = Any::type_id(&array);
+
+    let transposed = array.transpose();
+    let transposed_id = Any::type_id(&transposed);
+
+    let array = transposed.transpose();
+    let id = Any::type_id(&array);
+
+    expect_eq!(id, expected_id);
+    expect_ne!(transposed_id, expected_id);
   }
 }
