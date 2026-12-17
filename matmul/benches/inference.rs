@@ -12,7 +12,7 @@ fn random_matrix<const H: usize, const W: usize, I: Indexer, R: Rng>(
 
 fn bench_inference(c: &mut Criterion) {
   let mut rng = rand::rng();
-  let mut group = c.benchmark_group("matmul");
+  let mut group = c.benchmark_group("inference");
 
   group.throughput(Throughput::Elements(1));
   group.measurement_time(Duration::from_secs(10));
