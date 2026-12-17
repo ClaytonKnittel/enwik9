@@ -5,10 +5,11 @@ use crate::avx_util::{F32_PER_YMM, split256_ps};
 pub const MICRO_KERNEL_W: usize = 4;
 pub const MICRO_KERNEL_H: usize = 16;
 
-pub trait WriteBatch {
+pub trait WriteBatch: Clone {
   unsafe fn write(&self, acc: Accumulator, out_ptr: *mut f32);
 }
 
+#[derive(Clone)]
 pub struct LhsOutput;
 impl WriteBatch for LhsOutput {
   #[target_feature(enable = "fma")]
@@ -20,6 +21,7 @@ impl WriteBatch for LhsOutput {
   }
 }
 
+#[derive(Clone)]
 pub struct RhsTransposeOutput {
   pub row_width: usize,
 }
