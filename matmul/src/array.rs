@@ -6,8 +6,6 @@ use std::{
   slice,
 };
 
-use cknittel_util::array_slice_of::ArraySliceOf;
-
 use crate::index::{
   Indexer,
   coord::{LogicalCoord, MemoryIndex},
@@ -51,10 +49,6 @@ impl<T, const H: usize, const W: usize, const ALIGN: usize, I> Array2D<T, H, W, 
 
   pub fn at_mut(&mut self, i: MemoryIndex) -> &mut T {
     &mut self.slice_mut()[i.0]
-  }
-
-  pub fn slice_of_mut<const N: usize>(&mut self, i: MemoryIndex) -> &mut [T; N] {
-    self.slice_mut().slice_of_mut::<N>(i.0)
   }
 }
 
