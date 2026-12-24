@@ -1,4 +1,6 @@
 /target
+/matmul/target
 /data
 *.svg
 perf.data*
+.DS_Store
