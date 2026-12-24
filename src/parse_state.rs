@@ -447,7 +447,6 @@ impl PredictionModel for EnwikParseState {
           $($($parent_state($state(state)) => {
             if !state.try_advance(token) {
               self.state = $next;
-              // self.advance(token);
             }
           })+)+
         }
