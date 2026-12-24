@@ -190,7 +190,12 @@ impl DivAssign<u32> for Fixed32 {
 
 impl Debug for Fixed32 {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    write!(f, "{}", self.encoding as f64 / Self::ONE as f64)
+    write!(
+      f,
+      "{} (0x{:08x})",
+      self.encoding as f64 / Self::ONE as f64,
+      self.encoding
+    )
   }
 }
 
