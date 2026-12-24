@@ -9,6 +9,7 @@ use enwik9::{
   bit_stream::BitStreamWriter, byte_token::ByteToken, iter_bits::IterBits,
   parse_state::EnwikParseState,
 };
+use itertools::Itertools;
 
 enum Mode {
   Compress,
@@ -27,8 +28,6 @@ fn usage() -> ! {
 }
 
 fn parse_args() -> Args {
-  use itertools::Itertools;
-
   let args = std::env::args().collect_vec();
   if args.len() != 4 {
     usage();

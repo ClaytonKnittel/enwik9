@@ -5,6 +5,7 @@ use crate::{
   matrix::Matrix,
 };
 
+#[allow(dead_code)]
 pub fn random_matrix<const H: usize, const W: usize, I: Indexer, R: Rng>(
   rng: &mut R,
 ) -> Matrix<H, W, I> {
