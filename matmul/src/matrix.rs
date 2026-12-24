@@ -1,18 +1,17 @@
+#[cfg(target_feature = "fma")]
+use crate::{avx_util::F32_PER_YMM, index::coord::MemoryIndex, silu::silu_fast_ps_avx2};
+#[cfg(target_feature = "fma")]
+use std::arch::x86_64::*;
+
 use std::{
-  arch::x86_64::*,
   fmt::Debug,
   ops::{Add, AddAssign, Index, IndexMut, Mul, Sub, SubAssign},
 };
 
 use crate::{
   array::Array2D,
-  avx_util::F32_PER_YMM,
-  index::{
-    Indexer,
-    coord::{LogicalCoord, MemoryIndex},
-  },
-  mul::{LhsMatrix, RhsMatrix, TransposedRhsMatrix, mul_l_r_l, mul_l_r_rt},
-  silu::silu_fast_ps_avx2,
+  index::{coord::LogicalCoord, Indexer},
+  mul::{mul_l_r_l, mul_l_r_rt, LhsMatrix, RhsMatrix, TransposedRhsMatrix},
 };
 
 // Alignment required for _mm256_load_ps
@@ -73,6 +72,13 @@ where
     }
   }
 
+  pub fn apply_pair<F: FnMut(f32, f32) -> f32>(&mut self, rhs: &Self, mut f: F) {
+    for ((_, l), (_, r)) in self.array_mut().iter_mut().zip(rhs.array().iter()) {
+      *l = f(*l, *r);
+    }
+  }
+
+  #[cfg(target_feature = "fma")]
   #[target_feature(enable = "avx2,fma")]
   pub(crate) fn apply_avx<F: FnMut(__m256) -> __m256>(&mut self, mut f: F) {
     debug_assert!((H * W).is_multiple_of(F32_PER_YMM));
@@ -86,6 +92,7 @@ where
     }
   }
 
+  #[cfg(target_feature = "fma")]
   #[target_feature(enable = "avx2,fma")]
   pub(crate) fn apply_avx_pair<F: FnMut(__m256, __m256) -> __m256>(
     &mut self,
@@ -106,13 +113,21 @@ where
   }
 
   pub fn apply_silu(&mut self) {
-    unsafe { self.apply_avx(|v| silu_fast_ps_avx2(v)) };
+    #[cfg(target_feature = "fma")]
+    unsafe {
+      self.apply_avx(|v| silu_fast_ps_avx2(v))
+    };
+    #[cfg(not(target_feature = "fma"))]
+    self.apply(|v| v / (1. + (-v).exp()));
   }
 
   pub fn element_wise_mul(&mut self, rhs: &Self) {
+    #[cfg(target_feature = "fma")]
     unsafe {
       self.apply_avx_pair(rhs, |lhs, rhs| _mm256_mul_ps(lhs, rhs));
     }
+    #[cfg(not(target_feature = "fma"))]
+    self.apply_pair(rhs, |lhs, rhs| lhs * rhs);
   }
 
   pub fn transpose(self) -> Matrix<W, H, I::Transposed> {
@@ -125,7 +140,7 @@ where
 impl<const H: usize, const W: usize> LhsMatrix<H, W> {
   pub fn mul_l<const OTHER_W: usize>(&self, rhs: &RhsMatrix<W, OTHER_W>) -> LhsMatrix<H, OTHER_W> {
     let mut out = Matrix::from_fn(|_| 0.);
-    unsafe { mul_l_r_l(self, rhs, &mut out) };
+    mul_l_r_l(self, rhs, &mut out);
     out
   }
 
@@ -134,7 +149,7 @@ impl<const H: usize, const W: usize> LhsMatrix<H, W> {
     rhs: &RhsMatrix<W, OTHER_W>,
   ) -> TransposedRhsMatrix<H, OTHER_W> {
     let mut out = Matrix::from_fn(|_| 0.);
-    unsafe { mul_l_r_rt(self, rhs, &mut out) };
+    mul_l_r_rt(self, rhs, &mut out);
     out
   }
 }

@@ -1,16 +1,21 @@
 use cknittel_util::debug_assert_lt;
 
+#[cfg(target_feature = "fma")]
+use crate::micro_kernel_avx::{
+  mul_micro_kernel, LhsOutput, RhsTransposeOutput, WriteBatch, MICRO_KERNEL_H, MICRO_KERNEL_W,
+};
+#[cfg(not(target_feature = "fma"))]
+use crate::micro_kernel_generic::{
+  mul_micro_kernel, LhsOutput, RhsTransposeOutput, WriteBatch, MICRO_KERNEL_H, MICRO_KERNEL_W,
+};
 use crate::{
   array::ArrayDim,
   index::{
-    Indexer,
     coord::{LogicalCoord, MemoryIndex},
     transpose::Transposed,
+    Indexer,
   },
   matrix::Matrix,
-  micro_kernel_avx::{
-    LhsOutput, MICRO_KERNEL_H, MICRO_KERNEL_W, RhsTransposeOutput, WriteBatch, mul_micro_kernel,
-  },
 };
 
 pub struct StripedIndexer<const STRIP_H: usize>;
@@ -58,7 +63,6 @@ pub type TransposedLhsMatrix<const H: usize, const W: usize> = Matrix<H, W, Tran
 pub type TransposedRhsMatrix<const H: usize, const W: usize> =
   Matrix<H, W, StripedIndexer<MICRO_KERNEL_W>>;
 
-#[target_feature(enable = "fma")]
 fn mul_l_r_impl<const H: usize, const K: usize, const W: usize, I: Indexer, Output: WriteBatch>(
   lhs: &LhsMatrix<H, K>,
   rhs: &RhsMatrix<K, W>,
@@ -99,9 +103,6 @@ fn mul_l_r_impl<const H: usize, const K: usize, const W: usize, I: Indexer, Outp
   }
 }
 
-/// # Safety
-/// only safe to call when "fma" CPU feature is available.
-#[target_feature(enable = "fma")]
 pub fn mul_l_r_l<const H: usize, const K: usize, const W: usize>(
   lhs: &LhsMatrix<H, K>,
   rhs: &RhsMatrix<K, W>,
@@ -110,9 +111,6 @@ pub fn mul_l_r_l<const H: usize, const K: usize, const W: usize>(
   mul_l_r_impl(lhs, rhs, out, LhsOutput)
 }
 
-/// # Safety
-/// only safe to call when "fma" CPU feature is available.
-#[target_feature(enable = "fma")]
 pub fn mul_l_r_rt<const H: usize, const K: usize, const W: usize>(
   lhs: &LhsMatrix<H, K>,
   rhs: &RhsMatrix<K, W>,
@@ -124,7 +122,7 @@ pub fn mul_l_r_rt<const H: usize, const K: usize, const W: usize>(
 #[cfg(test)]
 mod tests {
   use googletest::prelude::*;
-  use rand::{SeedableRng, rngs::StdRng};
+  use rand::{rngs::StdRng, SeedableRng};
   use std::borrow::Borrow;
 
   use crate::{index::RowMajorIndex, test_util::random_matrix_pair};
