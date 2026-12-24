@@ -600,7 +600,7 @@ mod tests {
   </page>
   <page>
     <title>Albedo</title>
-    <id>39</id>
+    <id>2</id>
     <revision>
       <id>41496222</id>
       <timestamp>2006-02-27T19:32:46Z</timestamp>
@@ -614,7 +614,7 @@ mod tests {
   </page>
   <page>
     <title>ComputinG</title>
-    <id>5055</id>
+    <id>3</id>
     <revision>
       <id>41913970</id>
       <timestamp>2006-03-02T16:07:02Z</timestamp>
@@ -641,7 +641,7 @@ mod tests {
   </page>
   <page>
     <title>Anarchism</title>
-    <id>12</id>
+    <id>340</id>
     <revision>
       <id>42136831</id>
       <timestamp>2006-03-04T01:41:25Z</timestamp>
