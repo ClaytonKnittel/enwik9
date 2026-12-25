@@ -1,6 +1,6 @@
 use std::{arch::x86_64::*, hint::assert_unchecked};
 
-use crate::avx_util::{F32_PER_YMM, split256_ps};
+use crate::avx_util::{split256_ps, F32_PER_YMM};
 
 pub const MICRO_KERNEL_W: usize = 4;
 pub const MICRO_KERNEL_H: usize = 16;
@@ -144,7 +144,6 @@ unsafe fn mul_micro_kernel_avx<Output: WriteBatch>(
   batch_writer.write(acc, out);
 }
 
-#[target_feature(enable = "fma")]
 pub fn mul_micro_kernel<Output: WriteBatch>(
   lhs: &[f32],
   rhs: &[f32],
@@ -159,7 +158,7 @@ pub fn mul_micro_kernel<Output: WriteBatch>(
 mod tests {
   use super::*;
   use googletest::prelude::*;
-  use rand::{RngExt, SeedableRng, rngs::StdRng};
+  use rand::{rngs::StdRng, RngExt, SeedableRng};
 
   fn mul_micro_kernel_naive(lhs: &[f32], rhs: &[f32], out: &mut [f32], k_c: usize) {
     for r in 0..MICRO_KERNEL_H {

@@ -1,5 +1,2 @@
 [alias]
 t = "test -q"
-
-[build]
-# rustflags = ["-C", "target-feature=+avx2,+fma"]
