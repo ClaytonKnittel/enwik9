@@ -26,9 +26,9 @@ fn bench_matmul(c: &mut Criterion) {
 
   group.throughput(Throughput::Elements(1));
 
-  group.bench_function("16_x_16", |b| {
+  group.bench_function("32_x_32", |b| {
     b.iter_batched_ref(
-      || random_square_matrix_mul_pair::<16, _>(&mut rng),
+      || random_square_matrix_mul_pair::<32, _>(&mut rng),
       |(lhs, rhs)| {
         let result = lhs * rhs;
         black_box(result);
