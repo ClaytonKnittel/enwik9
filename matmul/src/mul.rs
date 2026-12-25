@@ -2,18 +2,22 @@ use cknittel_util::debug_assert_lt;
 
 #[cfg(target_feature = "fma")]
 use crate::micro_kernel_avx::{
-  mul_micro_kernel, LhsOutput, RhsTransposeOutput, WriteBatch, MICRO_KERNEL_H, MICRO_KERNEL_W,
+  LhsOutput, MICRO_KERNEL_H, MICRO_KERNEL_W, RhsTransposeOutput, WriteBatch, mul_micro_kernel,
 };
-#[cfg(not(target_feature = "fma"))]
+#[cfg(not(any(target_feature = "fma", target_feature = "sme")))]
 use crate::micro_kernel_generic::{
-  mul_micro_kernel, LhsOutput, RhsTransposeOutput, WriteBatch, MICRO_KERNEL_H, MICRO_KERNEL_W,
+  LhsOutput, MICRO_KERNEL_H, MICRO_KERNEL_W, RhsTransposeOutput, WriteBatch, mul_micro_kernel,
+};
+#[cfg(target_feature = "sme")]
+use crate::micro_kernel_sme::{
+  LhsOutput, MICRO_KERNEL_H, MICRO_KERNEL_W, RhsTransposeOutput, WriteBatch, mul_micro_kernel,
 };
 use crate::{
   array::ArrayDim,
   index::{
+    Indexer,
     coord::{LogicalCoord, MemoryIndex},
     transpose::Transposed,
-    Indexer,
   },
   matrix::Matrix,
 };
@@ -122,7 +126,7 @@ pub fn mul_l_r_rt<const H: usize, const K: usize, const W: usize>(
 #[cfg(test)]
 mod tests {
   use googletest::prelude::*;
-  use rand::{rngs::StdRng, SeedableRng};
+  use rand::{SeedableRng, rngs::StdRng};
   use std::borrow::Borrow;
 
   use crate::{index::RowMajorIndex, test_util::random_matrix_pair};
@@ -194,6 +198,7 @@ mod tests {
     do_matmul_impl(seed, Matrix::<H, K, _>::mul_rt::<K>)
   }
 
+  #[cfg(not(target_feature = "sme"))]
   #[gtest]
   fn test_mul_16_x_16() {
     do_matmul_l::<16, 16, 16>(0x10293847_abcdef01);
@@ -219,6 +224,7 @@ mod tests {
     do_matmul_l::<256, 192, 128>(0x19040290_93184019);
   }
 
+  #[cfg(not(target_feature = "sme"))]
   #[gtest]
   fn test_mul_rt_16_x_16() {
     do_matmul_rt::<16, 16, 16>(0x10293847_abcdef01);

@@ -10,12 +10,15 @@ use std::{
 
 use crate::{
   array::Array2D,
-  index::{coord::LogicalCoord, Indexer},
-  mul::{mul_l_r_l, mul_l_r_rt, LhsMatrix, RhsMatrix, TransposedRhsMatrix},
+  index::{Indexer, coord::LogicalCoord},
+  mul::{LhsMatrix, RhsMatrix, TransposedRhsMatrix, mul_l_r_l, mul_l_r_rt},
 };
 
 // Alignment required for _mm256_load_ps
+#[cfg(target_feature = "fma")]
 const MATRIX_ALIGN: usize = 32;
+#[cfg(not(target_feature = "fma"))]
+const MATRIX_ALIGN: usize = 4;
 
 pub struct Matrix<const H: usize, const W: usize, I> {
   elements: Array2D<f32, H, W, MATRIX_ALIGN, I>,
