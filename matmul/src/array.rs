@@ -3,7 +3,7 @@ use std::{
   marker::PhantomData,
   mem::ManuallyDrop,
   ops::{Index, IndexMut},
-  slice,
+  ptr::NonNull,
 };
 
 use crate::index::{
@@ -36,11 +36,11 @@ impl<T, const H: usize, const W: usize, const ALIGN: usize, I> Array2D<T, H, W, 
   }
 
   pub fn slice(&self) -> &[T] {
-    unsafe { slice::from_raw_parts(self.array, H * W) }
+    unsafe { NonNull::slice_from_raw_parts(NonNull::new_unchecked(self.array), H * W).as_ref() }
   }
 
   pub fn slice_mut(&mut self) -> &mut [T] {
-    unsafe { slice::from_raw_parts_mut(self.array, H * W) }
+    unsafe { NonNull::slice_from_raw_parts(NonNull::new_unchecked(self.array), H * W).as_mut() }
   }
 
   pub fn at(&self, i: MemoryIndex) -> &T {

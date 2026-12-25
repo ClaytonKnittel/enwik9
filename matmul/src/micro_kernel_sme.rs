@@ -6,6 +6,21 @@ const VL_BYTES: usize = std::mem::size_of::<f32>() * VL;
 pub const MICRO_KERNEL_W: usize = 32;
 pub const MICRO_KERNEL_H: usize = 32;
 
+pub struct ScopedSme {}
+
+impl ScopedSme {
+  pub fn new() -> Self {
+    unsafe { std::arch::asm!("smstart", options(nostack)) };
+    Self {}
+  }
+}
+
+impl Drop for ScopedSme {
+  fn drop(&mut self) {
+    unsafe { std::arch::asm!("smstop", options(nostack)) };
+  }
+}
+
 pub trait WriteBatch: Clone {
   unsafe fn write(&self, acc: Accumulator, out_ptr: *mut f32);
 }
@@ -95,7 +110,6 @@ unsafe fn gemm_32x32_sme_fmopa_f32<Output: WriteBatch>(
   debug_assert_eq!(rdsvl(), (VL * std::mem::size_of::<f32>()) as u64);
 
   asm!(
-      "smstart",
       "zero {{za}}",
 
       // Fill the whole control register.
@@ -137,8 +151,6 @@ unsafe fn gemm_32x32_sme_fmopa_f32<Output: WriteBatch>(
   );
 
   batch_writer.write(Accumulator, out);
-
-  asm!("smstop", options(nostack));
 }
 
 pub fn mul_micro_kernel<Output: WriteBatch>(
@@ -148,6 +160,7 @@ pub fn mul_micro_kernel<Output: WriteBatch>(
   k: usize,
   batch_writer: Output,
 ) {
+  let _scoped_sme = ScopedSme::new();
   unsafe { gemm_32x32_sme_fmopa_f32(lhs.as_ptr(), rhs.as_ptr(), out, k, batch_writer) };
 }
 

@@ -10,7 +10,8 @@ use crate::micro_kernel_generic::{
 };
 #[cfg(has_sme)]
 use crate::micro_kernel_sme::{
-  LhsOutput, MICRO_KERNEL_H, MICRO_KERNEL_W, RhsTransposeOutput, WriteBatch, mul_micro_kernel,
+  LhsOutput, MICRO_KERNEL_H, MICRO_KERNEL_W, RhsTransposeOutput, ScopedSme, WriteBatch,
+  mul_micro_kernel,
 };
 use crate::{
   array::ArrayDim,
@@ -83,6 +84,9 @@ fn mul_l_r_impl<const H: usize, const K: usize, const W: usize, I: Indexer, Outp
   let out_dim = ArrayDim { h: H, w: W };
 
   let out = out.array_mut().slice_mut().as_mut_ptr();
+
+  #[cfg(has_sme)]
+  let _scoped_sme = ScopedSme::new();
 
   for outer_r in (0..H).step_by(MICRO_KERNEL_H) {
     for outer_c in (0..W).step_by(MICRO_KERNEL_W) {

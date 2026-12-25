@@ -3,7 +3,6 @@ rustflags = [
     "--cfg", "minsize",
     "-Zunstable-options",
     "-Cpanic=immediate-abort",
-    "-C", "target-cpu=native",
 ]
 
 [unstable]
