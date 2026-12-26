@@ -44,33 +44,15 @@ struct KvCache {
   // [layer][pos * HIDDEN_SIZE + dim]
   k: Vec<Vec<f32>>,
   v: Vec<Vec<f32>>,
-  len: usize,   // number of valid tokens currently in cache (<= MAX_POS)
-  write: usize, // next ring-buffer write slot in 0..MAX_POS
 }
 
 impl KvCache {
   fn new() -> Self {
     Self {
-      k: vec![vec![0.0; MAX_POS * HIDDEN_SIZE]; NUM_LAYERS],
-      v: vec![vec![0.0; MAX_POS * HIDDEN_SIZE]; NUM_LAYERS],
-      len: 0,
-      write: 0,
+      k: vec![Vec::new(); NUM_LAYERS],
+      v: vec![Vec::new(); NUM_LAYERS],
     }
   }
-
-  fn push(&mut self, layer: usize, k_vec: &[f32], v_vec: &[f32]) {
-    let off = self.write * HIDDEN_SIZE;
-    self.k[layer][off..off + HIDDEN_SIZE].copy_from_slice(k_vec);
-    self.v[layer][off..off + HIDDEN_SIZE].copy_from_slice(v_vec);
-  }
-
-  fn advance(&mut self) {
-    self.write = (self.write + 1) % MAX_POS;
-    if self.len < MAX_POS {
-      self.len += 1;
-    }
-  }
-
   fn seq_len(&self) -> usize {
     self.k[0].len() / HIDDEN_SIZE
   }
@@ -139,23 +121,20 @@ impl<'a> TinyStoriesModel<'a> {
     }
   }
 
-  /// Single-token forward pass supporting arbitrary `total_pos` (> 2048)
-  /// via a sliding 2048-token KV ring buffer and clamped learned WPE.
-  pub fn forward_token(&mut self, token_id: usize, total_pos: usize) -> Vec<f32> {
-    assert!(token_id < VOCAB_SIZE);
+  /// Single-token forward pass updating `cache`, returning logits over VOCAB_SIZE.
+  pub fn forward_token(&mut self, token_id: usize, pos: usize) -> Vec<f32> {
+    assert!(
+      token_id < VOCAB_SIZE && pos < MAX_POS,
+      "{token_id} >= {VOCAB_SIZE} || {pos} >= {MAX_POS}"
+    );
 
-    // 1. Token + Clamped Position Embedding (learned WPE max index is 2047)
-    let wpe_pos = total_pos.min(MAX_POS - 1);
+    // 1. Token + Position Embedding
     let mut x = [0.0f32; HIDDEN_SIZE];
     let tok_off = token_id * HIDDEN_SIZE;
-    let pos_off = wpe_pos * HIDDEN_SIZE;
+    let pos_off = pos * HIDDEN_SIZE;
     for d in 0..HIDDEN_SIZE {
       x[d] = self.wte[tok_off + d] + self.wpe[pos_off + d];
     }
-
-    // Number of historical tokens before the current token (at most MAX_POS - 1)
-    let history_len = self.cache.len.min(MAX_POS - 1);
-    let new_len = history_len + 1;
 
     // 2. Transformer Blocks
     for (layer_idx, layer) in self.layers.iter().enumerate() {
@@ -165,69 +144,60 @@ impl<'a> TinyStoriesModel<'a> {
       let k = matvec(&norm1, layer.k_proj, HIDDEN_SIZE, HIDDEN_SIZE);
       let v = matvec(&norm1, layer.v_proj, HIDDEN_SIZE, HIDDEN_SIZE);
 
-      // Write current token's K/V into the active ring-buffer slot
-      self.cache.push(layer_idx, &k, &v);
+      // Append K, V to cache
+      self.cache.k[layer_idx].extend_from_slice(&k);
+      self.cache.v[layer_idx].extend_from_slice(&v);
+      let total_len = self.cache.seq_len();
 
-      // Determine how many tokens back from the newest token this layer attends to
-      let attend_len = if layer.is_local {
-        new_len.min(WINDOW_SIZE)
+      // Local sliding window vs Global causal window
+      let start_pos = if layer.is_local {
+        total_len.saturating_sub(WINDOW_SIZE)
       } else {
-        new_len
-      };
-
-      // Oldest chronological offset in the ring buffer:
-      // When cache.len < MAX_POS, chronological index `t` (0..new_len) equals slot `t`.
-      // When full (cache.len == MAX_POS), slot `(cache.write + 1) % MAX_POS` is oldest,
-      // and `cache.write` is the newest token just pushed.
-      let oldest_slot = if self.cache.len < MAX_POS {
         0
-      } else {
-        (self.cache.write + 1) % MAX_POS
       };
-      let start_age = new_len - attend_len; // 0 = oldest in buffer, new_len - 1 = newest
 
+      // Multi-head attention (scaling = 1.0 in GPT-Neo)
       let mut attn_concat = [0.0f32; HIDDEN_SIZE];
-      let mut scores = [0.0f32; MAX_POS]; // stack-allocated, zero heap churn per token
+      let mut scores = vec![0.0f32; total_len - start_pos];
 
       for h in 0..NUM_HEADS {
         let h_off = h * HEAD_DIM;
         let q_head = &q[h_off..h_off + HEAD_DIM];
 
         let mut max_score = f32::NEG_INFINITY;
-        for (i, age) in (start_age..new_len).enumerate() {
-          let slot = (oldest_slot + age) % MAX_POS;
-          let base = slot * HIDDEN_SIZE + h_off;
-          let k_head = &self.cache.k[layer_idx][base..base + HEAD_DIM];
-
+        for (idx, t) in (start_pos..total_len).enumerate() {
+          let k_head =
+            &self.cache.k[layer_idx][t * HIDDEN_SIZE + h_off..t * HIDDEN_SIZE + h_off + HEAD_DIM];
           let mut dot = 0.0f32;
           for d in 0..HEAD_DIM {
             dot += q_head[d] * k_head[d];
           }
-          scores[i] = dot; // scaling == 1.0 in GPT-Neo
+          scores[idx] = dot; // scaling == 1.0
           if dot > max_score {
             max_score = dot;
           }
         }
 
+        // Softmax
         let mut sum_exp = 0.0f32;
-        for s in &mut scores[..attend_len] {
+        for s in &mut scores {
           *s = (*s - max_score).exp();
           sum_exp += *s;
         }
         let inv_sum = 1.0 / sum_exp;
 
-        for (i, age) in (start_age..new_len).enumerate() {
-          let prob = scores[i] * inv_sum;
-          let slot = (oldest_slot + age) % MAX_POS;
-          let base = slot * HIDDEN_SIZE + h_off;
-          let v_head = &self.cache.v[layer_idx][base..base + HEAD_DIM];
-
+        // Weighted sum of V
+        for (idx, t) in (start_pos..total_len).enumerate() {
+          let prob = scores[idx] * inv_sum;
+          let v_head =
+            &self.cache.v[layer_idx][t * HIDDEN_SIZE + h_off..t * HIDDEN_SIZE + h_off + HEAD_DIM];
           for d in 0..HEAD_DIM {
             attn_concat[h_off + d] += prob * v_head[d];
           }
         }
       }
 
+      // Output projection + Residual
       let attn_out = matvec_bias(
         &attn_concat,
         layer.out_proj_w,
@@ -239,7 +209,10 @@ impl<'a> TinyStoriesModel<'a> {
         x[d] += attn_out[d];
       }
 
+      // Pre-MLP LayerNorm
       let norm2 = layer_norm(&x, layer.ln_2_w, layer.ln_2_b);
+
+      // MLP: Linear(64 -> 256) -> gelu_new -> Linear(256 -> 64) + Residual
       let mut hidden = matvec_bias(
         &norm2,
         layer.c_fc_w,
@@ -262,9 +235,7 @@ impl<'a> TinyStoriesModel<'a> {
       }
     }
 
-    // Advance ring buffer cursor once all layers have read/written this step
-    self.cache.advance();
-
+    // 3. Final LayerNorm + Tied LM Head (wte)
     let x_norm = layer_norm(&x, self.ln_f_w, self.ln_f_b);
     matvec(&x_norm, self.wte, VOCAB_SIZE, HIDDEN_SIZE)
   }
