@@ -199,6 +199,14 @@ impl<const H: usize, const W: usize, I: Indexer> Add for &Matrix<H, W, I> {
   }
 }
 
+impl<const H: usize, const W: usize, I: Indexer> AddAssign for Matrix<H, W, I> {
+  fn add_assign(&mut self, rhs: Self) {
+    for (coord, v) in self.elements.iter_mut() {
+      *v += rhs[coord];
+    }
+  }
+}
+
 impl<const H: usize, const W: usize, I: Indexer> AddAssign<&Self> for Matrix<H, W, I> {
   fn add_assign(&mut self, rhs: &Self) {
     for (coord, v) in self.elements.iter_mut() {

@@ -7,14 +7,37 @@ use matmul::{
 };
 use safetensors::SafeTensors;
 
+const CHAR_MAP: [char; 128] = [
+  '\0', '\t', '\n', ' ', '!', '"', '#', '$', '%', '&', '\'', '(', ')', '*', '+', ',', //
+  '-', '.', '/', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':', ';', '<', //
+  '=', '>', '?', '@', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', //
+  'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '[', '\\', //
+  ']', '^', '_', '`', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', //
+  'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', '{', '|', //
+  '}', '~', '\u{81}', '\u{8d}', '\u{91}', '\u{92}', '\u{94}', '\u{97}', '\u{a0}', '¡', '¢', '£',
+  '¤', '¥', '¦', '§', //
+  '¨', '©', 'ª', '«', '¬', '\u{ad}', '®', '¯', '°', '±', '²', '³', '\u{b4}', 'µ', '\u{b6}', '·',
+];
+
+fn char_to_index(c: char) -> usize {
+  CHAR_MAP
+    .iter()
+    .enumerate()
+    .find_map(|(i, ch)| (*ch == c).then_some(i))
+    .unwrap()
+}
+
 fn load_as_f32_array<'a>(st: &SafeTensors<'a>, name: &str) -> &'a [f32] {
   let bytes = st.tensor(name).unwrap();
   assert_eq!(bytes.data().len() % 4, 0);
-  unsafe { bytes.data().align_to::<f32>().1 }
+  let (prefix, v, suffux) = unsafe { bytes.data().align_to::<f32>() };
+  assert_eq!(prefix.len(), 0);
+  assert_eq!(suffux.len(), 0);
+  v
 }
 
 const BATCH_SIZE: usize = 1;
-const SEQ_LEN: usize = 128;
+const SEQ_LEN: usize = 32;
 const EMBED_DIM: usize = 256;
 const NUM_HEADS: usize = 4;
 const HEAD_DIM: usize = 64;
@@ -43,7 +66,7 @@ fn layer_norm<'a, const BATCH: usize, I: Indexer>(
         (v - mean) * (v - mean)
       })
       .sum::<f32>();
-    let (mean, stddev) = (mean, (var / EMBED_DIM as f32).sqrt());
+    let (mean, stddev) = (mean, (var / EMBED_DIM as f32 + 1e-9).sqrt());
 
     for c in 0..EMBED_DIM {
       let coord = LogicalCoord { r, c };
@@ -80,14 +103,19 @@ fn rope<I: Indexer>(m: &Matrix<SEQ_LEN, HEAD_DIM, I>) -> Matrix<SEQ_LEN, HEAD_DI
   })
 }
 
-fn softmax<I: Indexer>(mut m: Matrix<SEQ_LEN, SEQ_LEN, I>) -> Matrix<SEQ_LEN, SEQ_LEN, I> {
-  for r in 0..SEQ_LEN {
+fn softmax<const H: usize, const W: usize, I: Indexer>(mut m: Matrix<H, W, I>) -> Matrix<H, W, I> {
+  for r in 0..H {
+    let max = (0..W)
+      .map(|c| m[LogicalCoord { r, c }])
+      .max_by(|f1, f2| f1.total_cmp(f2))
+      .unwrap();
     let sum_inv = 1.
-      / (0..SEQ_LEN)
-        .map(|c| m[LogicalCoord { r, c }].exp())
+      / (0..W)
+        .map(|c| (m[LogicalCoord { r, c }] - max).exp())
         .sum::<f32>();
-    for c in 0..SEQ_LEN {
-      m[LogicalCoord { r, c }] *= sum_inv;
+    for c in 0..W {
+      let v = m[LogicalCoord { r, c }];
+      m[LogicalCoord { r, c }] = (v - max).exp() * sum_inv;
     }
   }
 
@@ -104,12 +132,9 @@ pub fn attention_is_all_i_need<'a>(st: &SafeTensors<'a>) {
   let mut x = LhsMatrix::<{ BATCH_SIZE * SEQ_LEN }, EMBED_DIM>::from_fn(|coord| {
     let pos = coord.r % SEQ_LEN;
     let batch = coord.r / SEQ_LEN;
-    let c = if batch == 0 && pos >= SEQ_LEN - INPUT.len() {
-      INPUT.as_bytes()[pos - (SEQ_LEN - INPUT.len())]
-    } else {
-      b'\0'
-    };
-    lm_head[c as usize * EMBED_DIM + coord.c].max(0.)
+    assert_eq!(batch, 0);
+    let c = INPUT.as_bytes()[pos] as char;
+    lm_head[char_to_index(c) * EMBED_DIM + coord.c]
   });
 
   for layer in 0..=2 {
@@ -134,11 +159,11 @@ pub fn attention_is_all_i_need<'a>(st: &SafeTensors<'a>) {
       &format!("transformer_blocks.{layer}.attn.v_proj.weight"),
     );
     let q_proj =
-      RhsMatrix::<EMBED_DIM, ATTN_DIM>::from_fn(|LogicalCoord { r, c }| q_proj[r * ATTN_DIM + c]);
+      RhsMatrix::<EMBED_DIM, ATTN_DIM>::from_fn(|LogicalCoord { r, c }| q_proj[r + c * EMBED_DIM]);
     let k_proj =
-      RhsMatrix::<EMBED_DIM, ATTN_DIM>::from_fn(|LogicalCoord { r, c }| k_proj[r * ATTN_DIM + c]);
+      RhsMatrix::<EMBED_DIM, ATTN_DIM>::from_fn(|LogicalCoord { r, c }| k_proj[r + c * EMBED_DIM]);
     let v_proj =
-      RhsMatrix::<EMBED_DIM, ATTN_DIM>::from_fn(|LogicalCoord { r, c }| v_proj[r * ATTN_DIM + c]);
+      RhsMatrix::<EMBED_DIM, ATTN_DIM>::from_fn(|LogicalCoord { r, c }| v_proj[r + c * EMBED_DIM]);
 
     let q = x_copy.mul_l(&q_proj);
     let k = x_copy.mul_rt(&k_proj);
@@ -178,7 +203,13 @@ pub fn attention_is_all_i_need<'a>(st: &SafeTensors<'a>) {
 
     let qkt = qs.zip(ks).map(|(q, k)| q.mul_l(&k.transpose()));
     let qkt = qkt.map(|mut qkt| {
-      qkt.apply(|v| v / (HEAD_DIM as f32).sqrt());
+      for (coord, v) in qkt.iter_mut() {
+        if coord.c > coord.r {
+          *v = f32::NEG_INFINITY;
+        } else {
+          *v /= (HEAD_DIM as f32).sqrt();
+        }
+      }
       qkt
     });
     let qkt = qkt.map(softmax);
@@ -203,14 +234,14 @@ pub fn attention_is_all_i_need<'a>(st: &SafeTensors<'a>) {
       &format!("transformer_blocks.{layer}.attn.o_proj.weight"),
     );
     let o_proj =
-      RhsMatrix::<ATTN_DIM, EMBED_DIM>::from_fn(|LogicalCoord { r, c }| o_proj[r * EMBED_DIM + c]);
+      RhsMatrix::<ATTN_DIM, EMBED_DIM>::from_fn(|LogicalCoord { r, c }| o_proj[r + c * ATTN_DIM]);
 
     let attn_outs = reshaped_vs.enumerate_map(|_batch, v| v.mul_l(&o_proj));
-    let attn_out = &attn_outs[0];
+    let attn_out = &x + &attn_outs[0];
 
-    x += attn_out;
+    let mut ffw = attn_out.clone();
     layer_norm(
-      &mut x,
+      &mut ffw,
       st,
       &format!("transformer_blocks.{layer}.pre_mlp_norm"),
     );
@@ -224,27 +255,32 @@ pub fn attention_is_all_i_need<'a>(st: &SafeTensors<'a>) {
     let mlp_ffw2 =
       RhsMatrix::<FF_DIM, EMBED_DIM>::from_fn(|LogicalCoord { r, c }| mlp_ffw2[r + c * FF_DIM]);
 
-    let mut ff = x.mul_l(&mlp_ffw1);
+    let mut ff = ffw.mul_l(&mlp_ffw1);
     ff.apply(|v| v.max(0.));
-    x = ff.mul_l(&mlp_ffw2);
+    ffw = ff.mul_l(&mlp_ffw2);
 
-    x += attn_out;
+    x = &ffw + &attn_out;
   }
 
   layer_norm(&mut x, st, "post_ln");
 
   let output = x * embedding_table;
+  let output = softmax(output);
 
-  for r in BATCH_SIZE - 1..BATCH_SIZE {
-    let row = (0..VOCAB_SIZE)
-      .map(|c| output[LogicalCoord { r, c }].exp())
+  for r in SEQ_LEN - 1..SEQ_LEN {
+    let mut row = (0..VOCAB_SIZE)
+      .map(|c| output[LogicalCoord { r, c }])
+      .enumerate()
       .collect_vec();
-    let sum = row.iter().sum::<f32>();
-    let mut row = row.into_iter().map(|p| p / sum).enumerate().collect_vec();
     row.sort_by(|(_, p1), (_, p2)| p2.total_cmp(p1));
 
     for (i, p) in row.iter().take(10) {
-      println!("  {:?} ({}): {p:.3}", char::from_u32(*i as u32).unwrap(), i);
+      let c = if *i < CHAR_MAP.len() {
+        CHAR_MAP[*i]
+      } else {
+        '?'
+      };
+      println!("  {:?} ({}): {p:.3}", c, i);
     }
   }
 }

@@ -1,4 +1,5 @@
 use std::{
+  collections::BTreeSet,
   fs::File,
   io::{BufReader, BufWriter, Read, Write},
   process::exit,
@@ -61,7 +62,20 @@ fn main() {
 
   let args = parse_args();
 
-  let reader = BufReader::new(File::open(args.input).unwrap());
+  let mut reader = BufReader::new(File::open(args.input).unwrap());
+  {
+    let mut chars = BTreeSet::new();
+    let mut s = String::new();
+    reader.read_to_string(&mut s).unwrap();
+    for c in s.chars() {
+      chars.insert(c);
+    }
+    for (i, c) in chars.iter().enumerate().take(128) {
+      println!("{i}: {c:?}");
+    }
+
+    return;
+  }
   let mut writer = BufWriter::new(File::create(args.output).unwrap());
 
   let mut model = EnwikParseState::new();
