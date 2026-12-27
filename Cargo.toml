@@ -21,6 +21,10 @@ googletest = "0.14.4"
 rand = "0.10.4"
 rstest = "0.29.1"
 
+[profile.bench]
+inherits = "release"
+debug = true
+
 [[bench]]
 name = "attn"
 harness = false
