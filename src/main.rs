@@ -1,5 +1,4 @@
 use std::{
-  collections::BTreeSet,
   fs::File,
   io::{BufReader, BufWriter, Read, Write},
   process::exit,
@@ -7,11 +6,10 @@ use std::{
 
 use arithmetic_coder::ArithmeticCoder;
 use enwik9::{
-  attention::attention_is_all_i_need, bit_stream::BitStreamWriter, byte_token::ByteToken,
-  iter_bits::IterBits, parse_state::EnwikParseState,
+  bit_stream::BitStreamWriter, byte_token::ByteToken, iter_bits::IterBits,
+  parse_state::EnwikParseState,
 };
 use itertools::Itertools;
-use safetensors::SafeTensors;
 
 enum Mode {
   Compress,
@@ -51,31 +49,9 @@ fn parse_args() -> Args {
 }
 
 fn main() {
-  let weights_bytes = std::fs::read("data/ckpt_00001999.safetensors").unwrap();
-  let st = SafeTensors::deserialize(&weights_bytes).unwrap();
-
-  // for (name, view) in st.tensors() {
-  //   println!("{name}: {:?}", view.shape());
-  // }
-
-  attention_is_all_i_need(&st);
-
   let args = parse_args();
 
-  let mut reader = BufReader::new(File::open(args.input).unwrap());
-  {
-    let mut chars = BTreeSet::new();
-    let mut s = String::new();
-    reader.read_to_string(&mut s).unwrap();
-    for c in s.chars() {
-      chars.insert(c);
-    }
-    for (i, c) in chars.iter().enumerate().take(128) {
-      println!("{i}: {c:?}");
-    }
-
-    return;
-  }
+  let reader = BufReader::new(File::open(args.input).unwrap());
   let mut writer = BufWriter::new(File::create(args.output).unwrap());
 
   let mut model = EnwikParseState::new();

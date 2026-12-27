@@ -45,37 +45,6 @@ const ATTN_DIM: usize = NUM_HEADS * HEAD_DIM;
 const FF_DIM: usize = 1024;
 const VOCAB_SIZE: usize = 10784;
 
-fn layer_norm<'a, const BATCH: usize, I: Indexer>(
-  m: &mut Matrix<BATCH, EMBED_DIM, I>,
-  st: &SafeTensors<'a>,
-  name_prefix: &str,
-) {
-  // [256]
-  let beta = load_as_f32_array(st, &format!("{name_prefix}.beta"));
-  // [256]
-  let gamma = load_as_f32_array(st, &format!("{name_prefix}.gamma"));
-
-  for r in 0..BATCH {
-    let mean = (0..EMBED_DIM)
-      .map(|c| m[LogicalCoord { r, c }])
-      .sum::<f32>()
-      / EMBED_DIM as f32;
-    let var = (0..EMBED_DIM)
-      .map(|c| {
-        let v = m[LogicalCoord { r, c }];
-        (v - mean) * (v - mean)
-      })
-      .sum::<f32>();
-    let (mean, stddev) = (mean, (var / (EMBED_DIM - 1) as f32 + 1e-9).sqrt());
-
-    for c in 0..EMBED_DIM {
-      let coord = LogicalCoord { r, c };
-      let v = m[coord];
-      m[coord] = (v - mean) / stddev * gamma[c] + beta[c];
-    }
-  }
-}
-
 fn rope<I: Indexer>(m: &Matrix<SEQ_LEN, HEAD_DIM, I>) -> Matrix<SEQ_LEN, HEAD_DIM, I> {
   Matrix::from_fn(|coord| {
     const BASE: f32 = 10_000.;
@@ -122,42 +91,61 @@ fn softmax<const H: usize, const W: usize, I: Indexer>(mut m: Matrix<H, W, I>) -
   m
 }
 
-pub fn attention_is_all_i_need<'a>(st: &SafeTensors<'a>) {
-  // [10800, 256]
-  let lm_head = load_as_f32_array(st, "lm_head.weight");
-  let embedding_table =
-    RhsMatrix::<EMBED_DIM, VOCAB_SIZE>::from_fn(|coord| lm_head[coord.c * EMBED_DIM + coord.r]);
+struct Normalizer<'a> {
+  beta: &'a [f32],
+  gamma: &'a [f32],
+}
 
-  const INPUT: &str = "Sally went to the farmer's marke";
-  let mut x = LhsMatrix::<{ BATCH_SIZE * SEQ_LEN }, EMBED_DIM>::from_fn(|coord| {
-    let pos = coord.r % SEQ_LEN;
-    let batch = coord.r / SEQ_LEN;
-    assert_eq!(batch, 0);
-    let c = INPUT.as_bytes()[pos] as char;
-    lm_head[char_to_index(c) * EMBED_DIM + coord.c]
-  });
+impl<'a> Normalizer<'a> {
+  fn new(st: &SafeTensors<'a>, name_prefix: &str) -> Self {
+    let beta = load_as_f32_array(st, &format!("{name_prefix}.beta"));
+    let gamma = load_as_f32_array(st, &format!("{name_prefix}.gamma"));
+    Self { beta, gamma }
+  }
 
-  for layer in 0..=2 {
-    let mut x_copy = x.clone();
-    layer_norm(
-      &mut x_copy,
-      st,
-      &format!("transformer_blocks.{layer}.pre_attn_norm"),
-    );
+  fn layer_norm<const BATCH: usize, I: Indexer>(&self, m: &mut Matrix<BATCH, EMBED_DIM, I>) {
+    for r in 0..BATCH {
+      let mean = (0..EMBED_DIM)
+        .map(|c| m[LogicalCoord { r, c }])
+        .sum::<f32>()
+        / EMBED_DIM as f32;
+      let var = (0..EMBED_DIM)
+        .map(|c| {
+          let v = m[LogicalCoord { r, c }];
+          (v - mean) * (v - mean)
+        })
+        .sum::<f32>();
+      let (mean, stddev) = (mean, (var / (EMBED_DIM - 1) as f32 + 1e-9).sqrt());
+
+      for c in 0..EMBED_DIM {
+        let coord = LogicalCoord { r, c };
+        let v = m[coord];
+        m[coord] = (v - mean) / stddev * self.gamma[c] + self.beta[c];
+      }
+    }
+  }
+}
+
+struct Layer<'a> {
+  pre_attn_norm: Normalizer<'a>,
+  q_proj: RhsMatrix<EMBED_DIM, ATTN_DIM>,
+  k_proj: RhsMatrix<EMBED_DIM, ATTN_DIM>,
+  v_proj: RhsMatrix<EMBED_DIM, ATTN_DIM>,
+  o_proj: RhsMatrix<ATTN_DIM, EMBED_DIM>,
+
+  pre_mlp_norm: Normalizer<'a>,
+  mlp_ffw1: RhsMatrix<EMBED_DIM, FF_DIM>,
+  mlp_ffw2: RhsMatrix<FF_DIM, EMBED_DIM>,
+}
+
+impl<'a> Layer<'a> {
+  fn new(st: &SafeTensors<'a>, name_prefix: &str) -> Self {
+    let pre_attn_norm = Normalizer::new(st, &format!("{name_prefix}.pre_attn_norm"));
 
     // [256, 256]
-    let q_proj = load_as_f32_array(
-      st,
-      &format!("transformer_blocks.{layer}.attn.q_proj.weight"),
-    );
-    let k_proj = load_as_f32_array(
-      st,
-      &format!("transformer_blocks.{layer}.attn.k_proj.weight"),
-    );
-    let v_proj = load_as_f32_array(
-      st,
-      &format!("transformer_blocks.{layer}.attn.v_proj.weight"),
-    );
+    let q_proj = load_as_f32_array(st, &format!("{name_prefix}.attn.q_proj.weight"));
+    let k_proj = load_as_f32_array(st, &format!("{name_prefix}.attn.k_proj.weight"));
+    let v_proj = load_as_f32_array(st, &format!("{name_prefix}.attn.v_proj.weight"));
     let q_proj =
       RhsMatrix::<EMBED_DIM, ATTN_DIM>::from_fn(|LogicalCoord { r, c }| q_proj[r + c * EMBED_DIM]);
     let k_proj =
@@ -165,9 +153,44 @@ pub fn attention_is_all_i_need<'a>(st: &SafeTensors<'a>) {
     let v_proj =
       RhsMatrix::<EMBED_DIM, ATTN_DIM>::from_fn(|LogicalCoord { r, c }| v_proj[r + c * EMBED_DIM]);
 
-    let q = x_copy.mul_l(&q_proj);
-    let k = x_copy.mul_rt(&k_proj);
-    let v = x_copy.mul_l(&v_proj);
+    // [256, 256]
+    let o_proj = load_as_f32_array(st, &format!("{name_prefix}.attn.o_proj.weight"));
+    let o_proj =
+      RhsMatrix::<ATTN_DIM, EMBED_DIM>::from_fn(|LogicalCoord { r, c }| o_proj[r + c * ATTN_DIM]);
+
+    let pre_mlp_norm = Normalizer::new(st, &format!("{name_prefix}.pre_mlp_norm"));
+
+    // [1024, 256]
+    let mlp_ffw1 = load_as_f32_array(st, &format!("{name_prefix}.mlp.ffw1.weight"));
+    // [256, 1024]
+    let mlp_ffw2 = load_as_f32_array(st, &format!("{name_prefix}.mlp.ffw2.weight"));
+    let mlp_ffw1 =
+      RhsMatrix::<EMBED_DIM, FF_DIM>::from_fn(|LogicalCoord { r, c }| mlp_ffw1[r + c * EMBED_DIM]);
+    let mlp_ffw2 =
+      RhsMatrix::<FF_DIM, EMBED_DIM>::from_fn(|LogicalCoord { r, c }| mlp_ffw2[r + c * FF_DIM]);
+
+    Self {
+      pre_attn_norm,
+      q_proj,
+      k_proj,
+      v_proj,
+      o_proj,
+      pre_mlp_norm,
+      mlp_ffw1,
+      mlp_ffw2,
+    }
+  }
+
+  fn forward_pass(
+    &self,
+    x: &LhsMatrix<{ BATCH_SIZE * SEQ_LEN }, EMBED_DIM>,
+  ) -> LhsMatrix<{ BATCH_SIZE * SEQ_LEN }, EMBED_DIM> {
+    let mut x_copy = x.clone();
+    self.pre_attn_norm.layer_norm(&mut x_copy);
+
+    let q = x_copy.mul_l(&self.q_proj);
+    let k = x_copy.mul_rt(&self.k_proj);
+    let v = x_copy.mul_l(&self.v_proj);
 
     // reshape
     // B * N matrices of size [T, H] = [128, 64]
@@ -228,59 +251,101 @@ pub fn attention_is_all_i_need<'a>(st: &SafeTensors<'a>) {
       })
     });
 
-    // [256, 256]
-    let o_proj = load_as_f32_array(
-      st,
-      &format!("transformer_blocks.{layer}.attn.o_proj.weight"),
-    );
-    let o_proj =
-      RhsMatrix::<ATTN_DIM, EMBED_DIM>::from_fn(|LogicalCoord { r, c }| o_proj[r + c * ATTN_DIM]);
-
-    let attn_outs = reshaped_vs.enumerate_map(|_batch, v| v.mul_l(&o_proj));
-    let attn_out = &x + &attn_outs[0];
+    let attn_outs = reshaped_vs.enumerate_map(|_batch, v| v.mul_l(&self.o_proj));
+    let attn_out = x + &attn_outs[0];
 
     let mut ffw = attn_out.clone();
-    layer_norm(
-      &mut ffw,
-      st,
-      &format!("transformer_blocks.{layer}.pre_mlp_norm"),
-    );
+    self.pre_mlp_norm.layer_norm(&mut ffw);
 
-    // [1024, 256]
-    let mlp_ffw1 = load_as_f32_array(st, &format!("transformer_blocks.{layer}.mlp.ffw1.weight"));
-    // [256, 1024]
-    let mlp_ffw2 = load_as_f32_array(st, &format!("transformer_blocks.{layer}.mlp.ffw2.weight"));
-    let mlp_ffw1 =
-      RhsMatrix::<EMBED_DIM, FF_DIM>::from_fn(|LogicalCoord { r, c }| mlp_ffw1[r + c * EMBED_DIM]);
-    let mlp_ffw2 =
-      RhsMatrix::<FF_DIM, EMBED_DIM>::from_fn(|LogicalCoord { r, c }| mlp_ffw2[r + c * FF_DIM]);
-
-    let mut ff = ffw.mul_l(&mlp_ffw1);
+    let mut ff = ffw.mul_l(&self.mlp_ffw1);
     ff.apply(|v| v.max(0.));
-    ffw = ff.mul_l(&mlp_ffw2);
+    ffw = ff.mul_l(&self.mlp_ffw2);
 
-    x = &ffw + &attn_out;
+    &ffw + &attn_out
+  }
+}
+
+struct AttentionModel<'a> {
+  lm_head: &'a [f32],
+  embedding_table: RhsMatrix<EMBED_DIM, VOCAB_SIZE>,
+  layers: Vec<Layer<'a>>,
+  post_lm: Normalizer<'a>,
+}
+
+impl<'a> AttentionModel<'a> {
+  fn new(st: &SafeTensors<'a>) -> Self {
+    let lm_head = load_as_f32_array(st, "lm_head.weight");
+    let embedding_table =
+      RhsMatrix::<EMBED_DIM, VOCAB_SIZE>::from_fn(|coord| lm_head[coord.c * EMBED_DIM + coord.r]);
+
+    let layers = (0..=2)
+      .map(|layer| Layer::new(st, &format!("transformer_blocks.{layer}")))
+      .collect();
+
+    let post_lm = Normalizer::new(st, "post_ln");
+
+    Self {
+      lm_head,
+      embedding_table,
+      layers,
+      post_lm,
+    }
   }
 
-  layer_norm(&mut x, st, "post_ln");
+  fn forward_pass(&self, input: &str) -> LhsMatrix<{ BATCH_SIZE * SEQ_LEN }, VOCAB_SIZE> {
+    assert_eq!(input.len(), SEQ_LEN);
 
-  let output = x * embedding_table;
-  let output = softmax(output);
+    let mut x = LhsMatrix::<{ BATCH_SIZE * SEQ_LEN }, EMBED_DIM>::from_fn(|coord| {
+      let pos = coord.r % SEQ_LEN;
+      let batch = coord.r / SEQ_LEN;
+      assert_eq!(batch, 0);
+      let c = input.as_bytes()[pos] as char;
+      self.lm_head[char_to_index(c) * EMBED_DIM + coord.c]
+    });
 
-  for r in SEQ_LEN - 1..SEQ_LEN {
+    for layer in &self.layers {
+      x = layer.forward_pass(&x);
+    }
+
+    self.post_lm.layer_norm(&mut x);
+
+    let output = x.mul_l(&self.embedding_table);
+    softmax(output)
+  }
+
+  fn attention_is_all_i_need(&self, input: &str) -> Vec<(usize, f32)> {
+    let output = self.forward_pass(input);
+
+    let r = SEQ_LEN - 1;
     let mut row = (0..VOCAB_SIZE)
       .map(|c| output[LogicalCoord { r, c }])
       .enumerate()
       .collect_vec();
     row.sort_by(|(_, p1), (_, p2)| p2.total_cmp(p1));
+    row
+  }
+}
 
-    for (i, p) in row.iter().take(10) {
-      let c = if *i < CHAR_MAP.len() {
-        CHAR_MAP[*i]
-      } else {
-        '?'
-      };
-      println!("  {:?} ({}): {p:.3}", c, i);
-    }
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use googletest::prelude::*;
+
+  #[gtest]
+  fn test_attn() {
+    let weights_bytes = std::fs::read("data/ckpt_00001999.safetensors").unwrap();
+    let st = SafeTensors::deserialize(&weights_bytes).unwrap();
+    let model = AttentionModel::new(&st);
+
+    let d_token = char_to_index('d');
+
+    expect_that!(
+      model
+        .attention_is_all_i_need("Sally went to the farmer's marke")
+        .into_iter()
+        .take(10)
+        .collect_vec(),
+      contains_each![(eq(&d_token), near(0.421, 1e-3))]
+    );
   }
 }

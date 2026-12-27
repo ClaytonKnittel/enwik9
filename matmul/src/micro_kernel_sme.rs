@@ -227,7 +227,10 @@ mod tests {
     let rhs = FloatArray([(); MICRO_KERNEL_W * K].map(|_| rng.random::<f32>()));
 
     let mut out = FloatArray([0.; MICRO_KERNEL_H * MICRO_KERNEL_W]);
-    mul_micro_kernel(&lhs.0, &rhs.0, out.0.as_mut_ptr(), K, LhsOutput);
+    {
+      let _scope = ScopedSme::new();
+      mul_micro_kernel(&lhs.0, &rhs.0, out.0.as_mut_ptr(), K, LhsOutput);
+    }
 
     let mut expected = FloatArray([0.; MICRO_KERNEL_H * MICRO_KERNEL_W]);
     mul_micro_kernel_naive(&lhs.0, &rhs.0, &mut expected.0, K);
@@ -260,15 +263,18 @@ mod tests {
     let rhs = FloatArray([(); MICRO_KERNEL_W * K].map(|_| rng.random::<f32>()));
 
     let mut out = FloatArray([0.; MICRO_KERNEL_H * MICRO_KERNEL_W]);
-    mul_micro_kernel(
-      &lhs.0,
-      &rhs.0,
-      out.0.as_mut_ptr(),
-      K,
-      RhsTransposeOutput {
-        row_width: MICRO_KERNEL_W,
-      },
-    );
+    {
+      let _scope = ScopedSme::new();
+      mul_micro_kernel(
+        &lhs.0,
+        &rhs.0,
+        out.0.as_mut_ptr(),
+        K,
+        RhsTransposeOutput {
+          row_width: MICRO_KERNEL_W,
+        },
+      );
+    }
 
     let mut expected = FloatArray([0.; MICRO_KERNEL_H * MICRO_KERNEL_W]);
     mul_micro_kernel_naive_rhs_out(&lhs.0, &rhs.0, &mut expected.0, K);
