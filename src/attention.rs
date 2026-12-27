@@ -7,6 +7,18 @@ use matmul::{
 };
 use safetensors::SafeTensors;
 
+pub const CKPT_FILE: &str = "testdata/ckpt_00001999.safetensors";
+
+const BATCH_SIZE: usize = 1;
+const SEQ_LEN: usize = 32;
+const EMBED_DIM: usize = 256;
+const NUM_LAYERS: usize = 3;
+const NUM_HEADS: usize = 4;
+const HEAD_DIM: usize = 64;
+const ATTN_DIM: usize = NUM_HEADS * HEAD_DIM;
+const FF_DIM: usize = 1024;
+const VOCAB_SIZE: usize = 10784;
+
 const CHAR_MAP: [char; 128] = [
   '\0', '\t', '\n', ' ', '!', '"', '#', '$', '%', '&', '\'', '(', ')', '*', '+', ',', //
   '-', '.', '/', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':', ';', '<', //
@@ -35,15 +47,6 @@ fn load_as_f32_array<'a>(st: &SafeTensors<'a>, name: &str) -> &'a [f32] {
   assert_eq!(suffux.len(), 0);
   v
 }
-
-const BATCH_SIZE: usize = 1;
-const SEQ_LEN: usize = 32;
-const EMBED_DIM: usize = 256;
-const NUM_HEADS: usize = 4;
-const HEAD_DIM: usize = 64;
-const ATTN_DIM: usize = NUM_HEADS * HEAD_DIM;
-const FF_DIM: usize = 1024;
-const VOCAB_SIZE: usize = 10784;
 
 fn rope<I: Indexer>(m: &Matrix<SEQ_LEN, HEAD_DIM, I>) -> Matrix<SEQ_LEN, HEAD_DIM, I> {
   Matrix::from_fn(|coord| {
@@ -278,7 +281,7 @@ impl<'a> AttentionModel<'a> {
     let embedding_table =
       RhsMatrix::<EMBED_DIM, VOCAB_SIZE>::from_fn(|coord| lm_head[coord.c * EMBED_DIM + coord.r]);
 
-    let layers = (0..=2)
+    let layers = (0..NUM_LAYERS)
       .map(|layer| Layer::new(st, &format!("transformer_blocks.{layer}")))
       .collect();
 
@@ -343,7 +346,7 @@ mod tests {
 
   #[gtest]
   fn test_attn_sally() {
-    let weights_bytes = std::fs::read("data/ckpt_00001999.safetensors").unwrap();
+    let weights_bytes = std::fs::read(CKPT_FILE).unwrap();
     let st = SafeTensors::deserialize(&weights_bytes).unwrap();
     let model = AttentionModel::new(&st);
 
@@ -363,7 +366,7 @@ mod tests {
 
   #[gtest]
   fn test_attn_we_the_people() {
-    let weights_bytes = std::fs::read("data/ckpt_00001999.safetensors").unwrap();
+    let weights_bytes = std::fs::read(CKPT_FILE).unwrap();
     let st = SafeTensors::deserialize(&weights_bytes).unwrap();
     let model = AttentionModel::new(&st);
 
