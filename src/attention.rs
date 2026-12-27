@@ -66,7 +66,7 @@ fn layer_norm<'a, const BATCH: usize, I: Indexer>(
         (v - mean) * (v - mean)
       })
       .sum::<f32>();
-    let (mean, stddev) = (mean, (var / EMBED_DIM as f32 + 1e-9).sqrt());
+    let (mean, stddev) = (mean, (var / (EMBED_DIM - 1) as f32 + 1e-9).sqrt());
 
     for c in 0..EMBED_DIM {
       let coord = LogicalCoord { r, c };
@@ -79,8 +79,8 @@ fn layer_norm<'a, const BATCH: usize, I: Indexer>(
 fn rope<I: Indexer>(m: &Matrix<SEQ_LEN, HEAD_DIM, I>) -> Matrix<SEQ_LEN, HEAD_DIM, I> {
   Matrix::from_fn(|coord| {
     const BASE: f32 = 10_000.;
-    let output_x = coord.c.is_multiple_of(2);
-    let pair_index = coord.c / 2;
+    let output_x = coord.c < (HEAD_DIM / 2);
+    let pair_index = coord.c % (HEAD_DIM / 2);
 
     let x = m[LogicalCoord {
       r: coord.r,
