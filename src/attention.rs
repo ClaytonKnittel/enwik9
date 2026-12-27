@@ -98,7 +98,7 @@ fn rope<I: Indexer>(m: &Matrix<SEQ_LEN, HEAD_DIM, I>) -> Matrix<SEQ_LEN, HEAD_DI
     if output_x {
       x * cos - y * sin
     } else {
-      y * sin + x * cos
+      x * sin + y * cos
     }
   })
 }
