@@ -265,7 +265,7 @@ impl<'a> Layer<'a> {
   }
 }
 
-struct AttentionModel<'a> {
+pub struct AttentionModel<'a> {
   lm_head: &'a [f32],
   embedding_table: RhsMatrix<EMBED_DIM, VOCAB_SIZE>,
   layers: Vec<Layer<'a>>,
@@ -273,7 +273,7 @@ struct AttentionModel<'a> {
 }
 
 impl<'a> AttentionModel<'a> {
-  fn new(st: &SafeTensors<'a>) -> Self {
+  pub fn new(st: &SafeTensors<'a>) -> Self {
     let lm_head = load_as_f32_array(st, "lm_head.weight");
     let embedding_table =
       RhsMatrix::<EMBED_DIM, VOCAB_SIZE>::from_fn(|coord| lm_head[coord.c * EMBED_DIM + coord.r]);
@@ -313,13 +313,23 @@ impl<'a> AttentionModel<'a> {
     softmax(output)
   }
 
-  fn attention_is_all_i_need(&self, input: &str) -> Vec<(usize, f32)> {
+  pub fn predict_next_tokens(&self, input: &str) -> Vec<(char, f32)> {
     let output = self.forward_pass(input);
 
     let r = SEQ_LEN - 1;
     let mut row = (0..VOCAB_SIZE)
       .map(|c| output[LogicalCoord { r, c }])
       .enumerate()
+      .map(|(i, p)| {
+        (
+          if i < CHAR_MAP.len() {
+            CHAR_MAP[i]
+          } else {
+            '\u{FFFD}'
+          },
+          p,
+        )
+      })
       .collect_vec();
     row.sort_by(|(_, p1), (_, p2)| p2.total_cmp(p1));
     row
@@ -332,20 +342,38 @@ mod tests {
   use googletest::prelude::*;
 
   #[gtest]
-  fn test_attn() {
+  fn test_attn_sally() {
     let weights_bytes = std::fs::read("data/ckpt_00001999.safetensors").unwrap();
     let st = SafeTensors::deserialize(&weights_bytes).unwrap();
     let model = AttentionModel::new(&st);
 
-    let d_token = char_to_index('d');
-
     expect_that!(
       model
-        .attention_is_all_i_need("Sally went to the farmer's marke")
+        .predict_next_tokens("Sally went to the farmer's marke")
         .into_iter()
         .take(10)
         .collect_vec(),
-      contains_each![(eq(&d_token), near(0.421, 1e-3))]
+      contains_each![
+        (eq(&'d'), near(0.421, 1e-3)),
+        (eq(&'t'), near(0.225, 1e-3)),
+        (eq(&'r'), near(0.173, 1e-3)),
+      ]
+    );
+  }
+
+  #[gtest]
+  fn test_attn_we_the_people() {
+    let weights_bytes = std::fs::read("data/ckpt_00001999.safetensors").unwrap();
+    let st = SafeTensors::deserialize(&weights_bytes).unwrap();
+    let model = AttentionModel::new(&st);
+
+    expect_that!(
+      model
+        .predict_next_tokens("We the People of the United Stat")
+        .into_iter()
+        .take(10)
+        .collect_vec(),
+      contains_each![(eq(&'e'), near(0.999, 1e-3))]
     );
   }
 }
