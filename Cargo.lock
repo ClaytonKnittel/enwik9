@@ -268,6 +268,7 @@ version = "0.1.0"
 dependencies = [
  "arithmetic_coder",
  "cknittel-util",
+ "criterion",
  "enum-table",
  "googletest",
  "itertools 0.15.0",

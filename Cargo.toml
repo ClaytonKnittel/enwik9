@@ -15,10 +15,15 @@ members = [".", "arithmetic_coder", "matmul"]
 default-members = [".", "arithmetic_coder", "matmul"]
 
 [dev-dependencies]
+criterion = "0.8.2"
 enum-table = "4.0.0"
 googletest = "0.14.4"
 rand = "0.10.4"
 rstest = "0.29.1"
+
+[[bench]]
+name = "attn"
+harness = false
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(minsize)'] }
