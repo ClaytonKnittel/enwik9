@@ -207,7 +207,7 @@ pub fn attention_is_all_i_need<'a>(st: &SafeTensors<'a>) {
         if coord.c > coord.r {
           *v = f32::NEG_INFINITY;
         } else {
-          *v /= (HEAD_DIM as f32).sqrt();
+          *v *= 1. / (HEAD_DIM as f32).sqrt();
         }
       }
       qkt
