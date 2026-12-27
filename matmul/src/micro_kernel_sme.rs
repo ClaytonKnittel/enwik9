@@ -10,14 +10,46 @@ pub struct ScopedSme {}
 
 impl ScopedSme {
   pub fn new() -> Self {
-    unsafe { std::arch::asm!("smstart", options(nostack)) };
+    unsafe {
+      std::arch::asm!(
+        "smstart",
+        out("v0") _, out("v1") _, out("v2") _, out("v3") _,
+        out("v4") _, out("v5") _, out("v6") _, out("v7") _,
+        out("v8") _, out("v9") _, out("v10") _, out("v11") _,
+        out("v12") _, out("v13") _, out("v14") _, out("v15") _,
+        out("v16") _, out("v17") _, out("v18") _, out("v19") _,
+        out("v20") _, out("v21") _, out("v22") _, out("v23") _,
+        out("v24") _, out("v25") _, out("v26") _, out("v27") _,
+        out("v28") _, out("v29") _, out("v30") _, out("v31") _,
+        out("p0") _, out("p1") _, out("p2") _, out("p3") _,
+        out("p4") _, out("p5") _, out("p6") _, out("p7") _,
+        out("p8") _, out("p9") _, out("p10") _, out("p11") _,
+        out("p12") _, out("p13") _, out("p14") _, out("p15") _,
+        options(nostack));
+    }
     Self {}
   }
 }
 
 impl Drop for ScopedSme {
   fn drop(&mut self) {
-    unsafe { std::arch::asm!("smstop", options(nostack)) };
+    unsafe {
+      std::arch::asm!(
+        "smstop",
+        out("v0") _, out("v1") _, out("v2") _, out("v3") _,
+        out("v4") _, out("v5") _, out("v6") _, out("v7") _,
+        out("v8") _, out("v9") _, out("v10") _, out("v11") _,
+        out("v12") _, out("v13") _, out("v14") _, out("v15") _,
+        out("v16") _, out("v17") _, out("v18") _, out("v19") _,
+        out("v20") _, out("v21") _, out("v22") _, out("v23") _,
+        out("v24") _, out("v25") _, out("v26") _, out("v27") _,
+        out("v28") _, out("v29") _, out("v30") _, out("v31") _,
+        out("p0") _, out("p1") _, out("p2") _, out("p3") _,
+        out("p4") _, out("p5") _, out("p6") _, out("p7") _,
+        out("p8") _, out("p9") _, out("p10") _, out("p11") _,
+        out("p12") _, out("p13") _, out("p14") _, out("p15") _,
+        options(nostack));
+    }
   }
 }
 
@@ -94,6 +126,7 @@ unsafe fn rdsvl() -> u64 {
   asm!(
     "rdsvl {vl_bytes}, #1",
     vl_bytes = out(reg) vl_bytes,
+    options(pure, nomem, nostack, preserves_flags)
   );
   vl_bytes
 }
@@ -160,7 +193,6 @@ pub fn mul_micro_kernel<Output: WriteBatch>(
   k: usize,
   batch_writer: Output,
 ) {
-  let _scoped_sme = ScopedSme::new();
   unsafe { gemm_32x32_sme_fmopa_f32(lhs.as_ptr(), rhs.as_ptr(), out, k, batch_writer) };
 }
 
@@ -195,7 +227,10 @@ mod tests {
     let rhs = FloatArray([(); MICRO_KERNEL_W * K].map(|_| rng.random::<f32>()));
 
     let mut out = FloatArray([0.; MICRO_KERNEL_H * MICRO_KERNEL_W]);
-    mul_micro_kernel(&lhs.0, &rhs.0, out.0.as_mut_ptr(), K, LhsOutput);
+    {
+      let _scope = ScopedSme::new();
+      mul_micro_kernel(&lhs.0, &rhs.0, out.0.as_mut_ptr(), K, LhsOutput);
+    }
 
     let mut expected = FloatArray([0.; MICRO_KERNEL_H * MICRO_KERNEL_W]);
     mul_micro_kernel_naive(&lhs.0, &rhs.0, &mut expected.0, K);
@@ -228,15 +263,18 @@ mod tests {
     let rhs = FloatArray([(); MICRO_KERNEL_W * K].map(|_| rng.random::<f32>()));
 
     let mut out = FloatArray([0.; MICRO_KERNEL_H * MICRO_KERNEL_W]);
-    mul_micro_kernel(
-      &lhs.0,
-      &rhs.0,
-      out.0.as_mut_ptr(),
-      K,
-      RhsTransposeOutput {
-        row_width: MICRO_KERNEL_W,
-      },
-    );
+    {
+      let _scope = ScopedSme::new();
+      mul_micro_kernel(
+        &lhs.0,
+        &rhs.0,
+        out.0.as_mut_ptr(),
+        K,
+        RhsTransposeOutput {
+          row_width: MICRO_KERNEL_W,
+        },
+      );
+    }
 
     let mut expected = FloatArray([0.; MICRO_KERNEL_H * MICRO_KERNEL_W]);
     mul_micro_kernel_naive_rhs_out(&lhs.0, &rhs.0, &mut expected.0, K);

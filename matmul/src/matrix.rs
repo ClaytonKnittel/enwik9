@@ -69,6 +69,10 @@ where
     self.elements.iter().map(|(coord, &v)| (coord, v))
   }
 
+  pub fn iter_mut(&mut self) -> impl Iterator<Item = (LogicalCoord, &mut f32)> {
+    self.elements.iter_mut()
+  }
+
   pub fn apply<F: FnMut(f32) -> f32>(&mut self, mut f: F) {
     for (_, v) in self.array_mut().iter_mut() {
       *v = f(*v);
@@ -187,8 +191,24 @@ impl<const H: usize, const W: usize, I: Indexer> Add for Matrix<H, W, I> {
   }
 }
 
+impl<const H: usize, const W: usize, I: Indexer> Add for &Matrix<H, W, I> {
+  type Output = Matrix<H, W, I>;
+
+  fn add(self, rhs: Self) -> Self::Output {
+    Matrix::from_fn(|coord| self[coord] + rhs[coord])
+  }
+}
+
 impl<const H: usize, const W: usize, I: Indexer> AddAssign for Matrix<H, W, I> {
   fn add_assign(&mut self, rhs: Self) {
+    for (coord, v) in self.elements.iter_mut() {
+      *v += rhs[coord];
+    }
+  }
+}
+
+impl<const H: usize, const W: usize, I: Indexer> AddAssign<&Self> for Matrix<H, W, I> {
+  fn add_assign(&mut self, rhs: &Self) {
     for (coord, v) in self.elements.iter_mut() {
       *v += rhs[coord];
     }
