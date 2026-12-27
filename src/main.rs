@@ -6,10 +6,11 @@ use std::{
 
 use arithmetic_coder::ArithmeticCoder;
 use enwik9::{
-  bit_stream::BitStreamWriter, byte_token::ByteToken, iter_bits::IterBits,
-  parse_state::EnwikParseState,
+  attention::attention_is_all_i_need, bit_stream::BitStreamWriter, byte_token::ByteToken,
+  iter_bits::IterBits, parse_state::EnwikParseState,
 };
 use itertools::Itertools;
+use safetensors::SafeTensors;
 
 enum Mode {
   Compress,
@@ -49,6 +50,15 @@ fn parse_args() -> Args {
 }
 
 fn main() {
+  let weights_bytes = std::fs::read("data/ckpt_00001999.safetensors").unwrap();
+  let st = SafeTensors::deserialize(&weights_bytes).unwrap();
+
+  // for (name, view) in st.tensors() {
+  //   println!("{name}: {:?}", view.shape());
+  // }
+
+  attention_is_all_i_need(&st);
+
   let args = parse_args();
 
   let reader = BufReader::new(File::open(args.input).unwrap());
