@@ -7,6 +7,10 @@ use matmul::{
 };
 use safetensors::SafeTensors;
 
+mod softmax;
+#[cfg(test)]
+mod test_util;
+
 pub const CKPT_FILE: &str = "testdata/ckpt_00001999.safetensors";
 
 const BATCH_SIZE: usize = 1;
@@ -73,25 +77,6 @@ fn rope<I: Indexer>(m: &Matrix<SEQ_LEN, HEAD_DIM, I>) -> Matrix<SEQ_LEN, HEAD_DI
       x * sin + y * cos
     }
   })
-}
-
-fn softmax<const H: usize, const W: usize, I: Indexer>(mut m: Matrix<H, W, I>) -> Matrix<H, W, I> {
-  for r in 0..H {
-    let max = (0..W)
-      .map(|c| m[LogicalCoord { r, c }])
-      .max_by(|f1, f2| f1.total_cmp(f2))
-      .unwrap();
-    let sum_inv = 1.
-      / (0..W)
-        .map(|c| (m[LogicalCoord { r, c }] - max).exp())
-        .sum::<f32>();
-    for c in 0..W {
-      let v = m[LogicalCoord { r, c }];
-      m[LogicalCoord { r, c }] = (v - max).exp() * sum_inv;
-    }
-  }
-
-  m
 }
 
 struct Normalizer<'a> {
@@ -238,7 +223,7 @@ impl<'a> Layer<'a> {
       }
       qkt
     });
-    let qkt = qkt.map(softmax);
+    let qkt = qkt.map(softmax::softmax);
 
     let vs = qkvs.iter().map(|(_, _, v)| v);
     // BATCH_SIZE * NUM_HEADS of [SEQ_LEN, HEAD_DIM]
@@ -313,7 +298,7 @@ impl<'a> AttentionModel<'a> {
     self.post_lm.layer_norm(&mut x);
 
     let output = x.mul_l(&self.embedding_table);
-    softmax(output)
+    softmax::softmax(output)
   }
 
   pub fn predict_next_tokens(&self, input: &str) -> Vec<(char, f32)> {
