@@ -29,11 +29,11 @@ impl<const H: usize, const W: usize, I> Matrix<H, W, I> {
     (0..H).flat_map(|r| (0..W).map(move |c| LogicalCoord { r, c }))
   }
 
-  pub(crate) fn array(&self) -> &Array2D<f32, H, W, MATRIX_ALIGN, I> {
+  pub fn array(&self) -> &Array2D<f32, H, W, MATRIX_ALIGN, I> {
     &self.elements
   }
 
-  pub(crate) fn array_mut(&mut self) -> &mut Array2D<f32, H, W, MATRIX_ALIGN, I> {
+  pub fn array_mut(&mut self) -> &mut Array2D<f32, H, W, MATRIX_ALIGN, I> {
     &mut self.elements
   }
 }

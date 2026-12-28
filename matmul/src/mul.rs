@@ -59,6 +59,9 @@ impl<const STRIP_H: usize> Indexer for StripedIndexer<STRIP_H> {
   }
 }
 
+pub const MAT_MICRO_KERNEL_H: usize = MICRO_KERNEL_H;
+pub const MAT_MICRO_KERNEL_W: usize = MICRO_KERNEL_W;
+
 pub type LhsIndexer = StripedIndexer<MICRO_KERNEL_H>;
 pub type RhsIndexer = Transposed<StripedIndexer<MICRO_KERNEL_W>>;
 
