@@ -276,6 +276,7 @@ dependencies = [
  "rand",
  "rstest",
  "safetensors",
+ "trig-const",
 ]
 
 [[package]]
@@ -870,6 +871,12 @@ checksum = "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a"
 dependencies = [
  "winnow",
 ]
+
+[[package]]
+name = "trig-const"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eaf6053cacd9636a7220400247404efe3c58094fe34470973e5a94c156da5b41"
 
 [[package]]
 name = "unicode-ident"

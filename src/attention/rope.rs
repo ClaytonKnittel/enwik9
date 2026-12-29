@@ -1,9 +1,33 @@
 use crate::attention::config::*;
+use cknittel_util::array_enumerate_map::ArrayEnumerateMap;
 use matmul::{
   index::{Indexer, coord::LogicalCoord},
   matrix::Matrix,
   mul::{LhsMatrix, TransposedRhsMatrix},
 };
+
+const BASE: f32 = 10_000.;
+
+const TRIG_TABLE_SIZE: usize = SEQ_LEN * HEAD_DIM / 2;
+const TRIG_TABLE: [(f32, f32); TRIG_TABLE_SIZE] = build_trig_table();
+
+const fn build_trig_table() -> [(f32, f32); TRIG_TABLE_SIZE] {
+  let mut trig_table = [(0., 0.); TRIG_TABLE_SIZE];
+
+  let mut r = 0;
+  while r != SEQ_LEN {
+    let mut pair_index = 0;
+    while pair_index != HEAD_DIM / 2 {
+      // BASE.powf(-2. * pair_index as f32 / HEAD_DIM as f32)
+      trig_const::pow(BASE as f64, -2. * (pair_index as f64) / HEAD_DIM as f64) as f32;
+      pair_index += 1;
+    }
+
+    r += 1;
+  }
+
+  trig_table
+}
 
 #[cfg(target_feature = "fma")]
 mod x86_64 {
@@ -29,7 +53,6 @@ mod x86_64 {
 
 fn rope_naive<I: Indexer>(m: &Matrix<SEQ_LEN, HEAD_DIM, I>) -> Matrix<SEQ_LEN, HEAD_DIM, I> {
   Matrix::from_fn(|coord| {
-    const BASE: f32 = 10_000.;
     let output_x = coord.c < (HEAD_DIM / 2);
     let pair_index = coord.c % (HEAD_DIM / 2);
 
