@@ -16,9 +16,9 @@ use crate::{
 
 // Alignment required for _mm256_load_ps
 #[cfg(target_feature = "fma")]
-pub const MATRIX_ALIGN: usize = 32;
+const MATRIX_ALIGN: usize = 32;
 #[cfg(not(target_feature = "fma"))]
-pub const MATRIX_ALIGN: usize = 4;
+const MATRIX_ALIGN: usize = 4;
 
 pub struct Matrix<const H: usize, const W: usize, I> {
   elements: Array2D<f32, H, W, MATRIX_ALIGN, I>,
