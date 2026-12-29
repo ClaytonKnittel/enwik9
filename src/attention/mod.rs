@@ -14,7 +14,7 @@ use crate::attention::{
 
 #[cfg(target_feature = "fma")]
 mod avx_math;
-mod config;
+pub mod config;
 mod rope;
 mod softmax;
 #[cfg(test)]
