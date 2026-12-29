@@ -10,26 +10,35 @@ const BASE: f32 = 10_000.;
 #[cfg(target_feature = "fma")]
 mod x86_64 {
   use super::*;
-  use matmul::mul::MAT_MICRO_KERNEL_H;
+  use matmul::{
+    array::ArrayDim,
+    mul::{LhsIndexer, StripedIndexer, TransposedRhsIndexer},
+  };
   use std::arch::x86_64::*;
+
+  const MATRIX_DIM: ArrayDim = ArrayDim {
+    h: SEQ_LEN,
+    w: HEAD_DIM,
+  };
 
   #[repr(align(32))]
   struct TrigTable([f32; TRIG_TABLE_SIZE]);
 
+  enum TrigTableMode {
+    Lhs,
+    RhsTranspose,
+  }
+
   const TRIG_TABLE_SIZE: usize = SEQ_LEN * HEAD_DIM;
-  const TRIG_TABLE: TrigTable = TrigTable(build_trig_table());
+  const LHS_TRIG_TABLE: TrigTable = TrigTable(build_trig_table(TrigTableMode::Lhs));
+  const RHS_TRIG_TABLE: TrigTable = TrigTable(build_trig_table(TrigTableMode::RhsTranspose));
 
-  const STRIP_SIZE: usize = MAT_MICRO_KERNEL_H * HEAD_DIM;
-
-  const fn build_trig_table() -> [f32; TRIG_TABLE_SIZE] {
+  const fn build_trig_table(mode: TrigTableMode) -> [f32; TRIG_TABLE_SIZE] {
     let mut trig_table = [0.; TRIG_TABLE_SIZE];
 
     let mut r = 0;
     while r != SEQ_LEN {
       let mut pair_index = 0;
-
-      let strip_idx = r / MAT_MICRO_KERNEL_H;
-      let strip_r = r % MAT_MICRO_KERNEL_H;
 
       while pair_index != HEAD_DIM / 2 {
         let angle =
@@ -37,9 +46,25 @@ mod x86_64 {
         let sin = trig_const::sin(angle) as f32;
         let cos = trig_const::cos(angle) as f32;
 
-        let idx = strip_idx * STRIP_SIZE + pair_index * 2 * MAT_MICRO_KERNEL_H + strip_r;
-        trig_table[idx] = sin;
-        trig_table[idx + MAT_MICRO_KERNEL_H] = cos;
+        let sin_coord = LogicalCoord { r, c: pair_index };
+        let cos_coord = LogicalCoord {
+          r,
+          c: pair_index + HEAD_DIM / 2,
+        };
+        let (sin_coord, cos_coord) = match mode {
+          TrigTableMode::Lhs => (
+            LhsIndexer::to_raw(sin_coord, MATRIX_DIM),
+            LhsIndexer::to_raw(cos_coord, MATRIX_DIM),
+          ),
+          TrigTableMode::RhsTranspose => (
+            TransposedRhsIndexer::to_raw(sin_coord, MATRIX_DIM),
+            TransposedRhsIndexer::to_raw(cos_coord, MATRIX_DIM),
+          ),
+        };
+
+        trig_table[sin_coord.0] = sin;
+        trig_table[cos_coord.0] = cos;
+
         pair_index += 1;
       }
 
@@ -51,30 +76,37 @@ mod x86_64 {
 
   #[allow(unsafe_op_in_unsafe_fn)]
   #[target_feature(enable = "fma")]
-  pub unsafe fn rope_lhs(m: &LhsMatrix<SEQ_LEN, HEAD_DIM>) -> LhsMatrix<SEQ_LEN, HEAD_DIM> {
+  unsafe fn rope_generic<const STRIP_H: usize>(
+    m: &Matrix<SEQ_LEN, HEAD_DIM, StripedIndexer<STRIP_H>>,
+    trig_table: &TrigTable,
+  ) -> Matrix<SEQ_LEN, HEAD_DIM, StripedIndexer<STRIP_H>> {
+    const YMM_SIZE: usize = 8;
+    let strip_size = STRIP_H * HEAD_DIM;
+
     let mut ptr = m.array().slice().as_ptr();
 
     let mut res = Matrix::zero();
     let mut res_ptr = res.array_mut().slice_mut().as_mut_ptr();
 
-    let mut trig_ptr = TRIG_TABLE.0.as_ptr();
+    let mut sin_trig_ptr = trig_table.0.as_ptr();
+    let mut cos_trig_ptr = sin_trig_ptr.add(strip_size / 2);
 
-    for _ in 0..SEQ_LEN / MAT_MICRO_KERNEL_H {
-      let half_ptr = ptr.add(STRIP_SIZE / 2);
+    for _ in 0..SEQ_LEN / STRIP_H {
+      let half_ptr = ptr.add(strip_size / 2);
       let mut rhs_ptr = half_ptr;
 
-      let res_half_ptr = res_ptr.add(STRIP_SIZE / 2);
+      let res_half_ptr = res_ptr.add(strip_size / 2);
       let mut res_rhs_ptr = res_half_ptr;
 
       while ptr != half_ptr {
         let x1 = _mm256_load_ps(ptr);
-        let x2 = _mm256_load_ps(ptr.add(8));
+        let x2 = _mm256_load_ps(ptr.add(YMM_SIZE));
         let y1 = _mm256_load_ps(rhs_ptr);
-        let y2 = _mm256_load_ps(rhs_ptr.add(8));
-        let sin1 = _mm256_load_ps(trig_ptr);
-        let sin2 = _mm256_load_ps(trig_ptr.add(8));
-        let cos1 = _mm256_load_ps(trig_ptr.add(16));
-        let cos2 = _mm256_load_ps(trig_ptr.add(24));
+        let y2 = _mm256_load_ps(rhs_ptr.add(YMM_SIZE));
+        let sin1 = _mm256_load_ps(sin_trig_ptr);
+        let sin2 = _mm256_load_ps(sin_trig_ptr.add(YMM_SIZE));
+        let cos1 = _mm256_load_ps(cos_trig_ptr);
+        let cos2 = _mm256_load_ps(cos_trig_ptr.add(YMM_SIZE));
 
         let rx1 = _mm256_fmsub_ps(x1, cos1, _mm256_mul_ps(y1, sin1));
         let rx2 = _mm256_fmsub_ps(x2, cos2, _mm256_mul_ps(y2, sin2));
@@ -82,19 +114,22 @@ mod x86_64 {
         let ry2 = _mm256_fmadd_ps(x2, sin2, _mm256_mul_ps(y2, cos2));
 
         _mm256_store_ps(res_ptr, rx1);
-        _mm256_store_ps(res_ptr.add(8), rx2);
+        _mm256_store_ps(res_ptr.add(YMM_SIZE), rx2);
         _mm256_store_ps(res_rhs_ptr, ry1);
-        _mm256_store_ps(res_rhs_ptr.add(8), ry2);
+        _mm256_store_ps(res_rhs_ptr.add(YMM_SIZE), ry2);
 
-        ptr = ptr.add(MAT_MICRO_KERNEL_H);
-        rhs_ptr = rhs_ptr.add(MAT_MICRO_KERNEL_H);
-        res_ptr = res_ptr.add(MAT_MICRO_KERNEL_H);
-        res_rhs_ptr = res_rhs_ptr.add(MAT_MICRO_KERNEL_H);
-        trig_ptr = trig_ptr.add(2 * MAT_MICRO_KERNEL_H);
+        ptr = ptr.add(2 * YMM_SIZE);
+        rhs_ptr = rhs_ptr.add(2 * YMM_SIZE);
+        res_ptr = res_ptr.add(2 * YMM_SIZE);
+        res_rhs_ptr = res_rhs_ptr.add(2 * YMM_SIZE);
+        sin_trig_ptr = sin_trig_ptr.add(2 * YMM_SIZE);
+        cos_trig_ptr = cos_trig_ptr.add(2 * YMM_SIZE);
       }
 
       ptr = rhs_ptr;
       res_ptr = res_rhs_ptr;
+      sin_trig_ptr = cos_trig_ptr;
+      cos_trig_ptr = sin_trig_ptr.add(strip_size / 2);
     }
 
     res
@@ -102,10 +137,16 @@ mod x86_64 {
 
   #[allow(unsafe_op_in_unsafe_fn)]
   #[target_feature(enable = "fma")]
+  pub unsafe fn rope_lhs(m: &LhsMatrix<SEQ_LEN, HEAD_DIM>) -> LhsMatrix<SEQ_LEN, HEAD_DIM> {
+    rope_generic(m, &LHS_TRIG_TABLE)
+  }
+
+  #[allow(unsafe_op_in_unsafe_fn)]
+  #[target_feature(enable = "fma")]
   pub unsafe fn rope_rhs_t(
     m: &TransposedRhsMatrix<SEQ_LEN, HEAD_DIM>,
   ) -> TransposedRhsMatrix<SEQ_LEN, HEAD_DIM> {
-    todo!();
+    rope_generic(m, &RHS_TRIG_TABLE)
   }
 }
 
@@ -146,8 +187,8 @@ pub fn rope_lhs(m: &LhsMatrix<SEQ_LEN, HEAD_DIM>) -> LhsMatrix<SEQ_LEN, HEAD_DIM
 pub fn rope_rhs_t(
   m: &TransposedRhsMatrix<SEQ_LEN, HEAD_DIM>,
 ) -> TransposedRhsMatrix<SEQ_LEN, HEAD_DIM> {
-  // #[cfg(target_feature = "fma")]
-  // return unsafe { x86_64::rope_rhs_t(m) };
+  #[cfg(target_feature = "fma")]
+  return unsafe { x86_64::rope_rhs_t(m) };
 
   #[allow(unreachable_code)]
   rope_naive(m)

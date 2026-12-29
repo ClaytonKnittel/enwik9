@@ -1,5 +1,3 @@
-use cknittel_util::debug_assert_lt;
-
 #[cfg(target_feature = "fma")]
 use crate::micro_kernel_avx::{
   LhsOutput, MICRO_KERNEL_H, MICRO_KERNEL_W, RhsTransposeOutput, WriteBatch, mul_micro_kernel,
@@ -24,12 +22,11 @@ use crate::{
 };
 
 pub struct StripedIndexer<const STRIP_H: usize>;
-impl<const STRIP_H: usize> Indexer for StripedIndexer<STRIP_H> {
-  type Transposed = Transposed<Self>;
 
-  fn to_raw(coord: LogicalCoord, dim: ArrayDim) -> MemoryIndex {
-    debug_assert_lt!(coord.r, dim.h);
-    debug_assert_lt!(coord.c, dim.w);
+impl<const STRIP_H: usize> StripedIndexer<STRIP_H> {
+  pub const fn to_raw(coord: LogicalCoord, dim: ArrayDim) -> MemoryIndex {
+    debug_assert!(coord.r <= dim.h);
+    debug_assert!(coord.c < dim.w);
     debug_assert!(dim.h.is_multiple_of(STRIP_H));
 
     // Strips span the whole width of the matrix.
@@ -42,8 +39,8 @@ impl<const STRIP_H: usize> Indexer for StripedIndexer<STRIP_H> {
     MemoryIndex(strip_i * strip_sz + strip_c * STRIP_H + strip_r)
   }
 
-  fn to_logical(i: MemoryIndex, dim: ArrayDim) -> LogicalCoord {
-    debug_assert_lt!(i.0, dim.w * dim.h);
+  pub const fn to_logical(i: MemoryIndex, dim: ArrayDim) -> LogicalCoord {
+    debug_assert!(i.0 < dim.w * dim.h);
     debug_assert!(dim.h.is_multiple_of(STRIP_H));
 
     let strip_sz = STRIP_H * dim.w;
@@ -59,11 +56,24 @@ impl<const STRIP_H: usize> Indexer for StripedIndexer<STRIP_H> {
   }
 }
 
+impl<const STRIP_H: usize> Indexer for StripedIndexer<STRIP_H> {
+  type Transposed = Transposed<Self>;
+
+  fn to_raw(coord: LogicalCoord, dim: ArrayDim) -> MemoryIndex {
+    Self::to_raw(coord, dim)
+  }
+
+  fn to_logical(i: MemoryIndex, dim: ArrayDim) -> LogicalCoord {
+    Self::to_logical(i, dim)
+  }
+}
+
 pub const MAT_MICRO_KERNEL_H: usize = MICRO_KERNEL_H;
 pub const MAT_MICRO_KERNEL_W: usize = MICRO_KERNEL_W;
 
 pub type LhsIndexer = StripedIndexer<MICRO_KERNEL_H>;
-pub type RhsIndexer = Transposed<StripedIndexer<MICRO_KERNEL_W>>;
+pub type TransposedRhsIndexer = StripedIndexer<MICRO_KERNEL_W>;
+pub type RhsIndexer = Transposed<TransposedRhsIndexer>;
 
 pub type LhsMatrix<const H: usize, const W: usize> = Matrix<H, W, LhsIndexer>;
 pub type RhsMatrix<const H: usize, const W: usize> = Matrix<H, W, RhsIndexer>;
