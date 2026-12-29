@@ -1,7 +1,7 @@
 use std::{hint::black_box, time::Duration};
 
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
-use enwik9::attention::{AttentionModel, CKPT_FILE};
+use enwik9::attention::{AttentionModel, config::CKPT_FILE};
 use rand::{Rng, RngExt, distr::Alphanumeric};
 use safetensors::SafeTensors;
 

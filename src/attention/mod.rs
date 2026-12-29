@@ -7,41 +7,18 @@ use matmul::{
 };
 use safetensors::SafeTensors;
 
+use crate::attention::{
+  config::*,
+  rope::{rope_lhs, rope_rhs_t},
+};
+
+#[cfg(target_feature = "fma")]
+mod avx_math;
+pub mod config;
+mod rope;
 mod softmax;
 #[cfg(test)]
 mod test_util;
-
-pub const CKPT_FILE: &str = "testdata/ckpt_00001999.safetensors";
-
-const BATCH_SIZE: usize = 1;
-const SEQ_LEN: usize = 32;
-const EMBED_DIM: usize = 256;
-const NUM_LAYERS: usize = 3;
-const NUM_HEADS: usize = 4;
-const HEAD_DIM: usize = 64;
-const ATTN_DIM: usize = NUM_HEADS * HEAD_DIM;
-const FF_DIM: usize = 1024;
-const VOCAB_SIZE: usize = 10784;
-
-const CHAR_MAP: [char; 128] = [
-  '\0', '\t', '\n', ' ', '!', '"', '#', '$', '%', '&', '\'', '(', ')', '*', '+', ',', //
-  '-', '.', '/', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':', ';', '<', //
-  '=', '>', '?', '@', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', //
-  'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '[', '\\', //
-  ']', '^', '_', '`', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', //
-  'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', '{', '|', //
-  '}', '~', '\u{81}', '\u{8d}', '\u{91}', '\u{92}', '\u{94}', '\u{97}', '\u{a0}', '¡', '¢', '£',
-  '¤', '¥', '¦', '§', //
-  '¨', '©', 'ª', '«', '¬', '\u{ad}', '®', '¯', '°', '±', '²', '³', '\u{b4}', 'µ', '\u{b6}', '·',
-];
-
-fn char_to_index(c: char) -> usize {
-  CHAR_MAP
-    .iter()
-    .enumerate()
-    .find_map(|(i, ch)| (*ch == c).then_some(i))
-    .unwrap()
-}
 
 fn load_as_f32_array<'a>(st: &SafeTensors<'a>, name: &str) -> &'a [f32] {
   let bytes = st.tensor(name).unwrap();
@@ -50,33 +27,6 @@ fn load_as_f32_array<'a>(st: &SafeTensors<'a>, name: &str) -> &'a [f32] {
   assert_eq!(prefix.len(), 0);
   assert_eq!(suffux.len(), 0);
   v
-}
-
-fn rope<I: Indexer>(m: &Matrix<SEQ_LEN, HEAD_DIM, I>) -> Matrix<SEQ_LEN, HEAD_DIM, I> {
-  Matrix::from_fn(|coord| {
-    const BASE: f32 = 10_000.;
-    let output_x = coord.c < (HEAD_DIM / 2);
-    let pair_index = coord.c % (HEAD_DIM / 2);
-
-    let x = m[LogicalCoord {
-      r: coord.r,
-      c: pair_index,
-    }];
-    let y = m[LogicalCoord {
-      r: coord.r,
-      c: pair_index + HEAD_DIM / 2,
-    }];
-
-    let theta = coord.r as f32 * BASE.powf(-2. * pair_index as f32 / HEAD_DIM as f32);
-    let sin = theta.sin();
-    let cos = theta.cos();
-
-    if output_x {
-      x * cos - y * sin
-    } else {
-      x * sin + y * cos
-    }
-  })
 }
 
 struct Normalizer<'a> {
@@ -209,8 +159,8 @@ impl<'a> Layer<'a> {
       })
       .collect_vec();
 
-    let qs = qkvs.iter().map(|(q, _, _)| rope(q));
-    let ks = qkvs.iter().map(|(_, k, _)| rope(k));
+    let qs = qkvs.iter().map(|(q, _, _)| rope_lhs(q));
+    let ks = qkvs.iter().map(|(_, k, _)| rope_rhs_t(k));
 
     let qkt = qs.zip(ks).map(|(q, k)| q.mul_l(&k.transpose()));
     let qkt = qkt.map(|mut qkt| {

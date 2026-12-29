@@ -1,4 +1,4 @@
-mod array;
+pub mod array;
 #[cfg(target_feature = "fma")]
 mod avx_util;
 pub mod index;

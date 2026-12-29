@@ -9,6 +9,7 @@ cknittel-util = { git = "https://github.com/ClaytonKnittel/cknittel-util.git", r
 itertools = "0.15.0"
 matmul = { path = "matmul" }
 safetensors = "0.8.0"
+trig-const = "0.4.2"
 
 [workspace]
 members = [".", "arithmetic_coder", "matmul"]
