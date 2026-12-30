@@ -132,32 +132,30 @@ impl<'a> Layer<'a> {
 
     // reshape
     // B * N matrices of size [T, H] = [128, 64]
-    let qkvs = (0..(BATCH_SIZE * NUM_HEADS))
-      .map(|i| {
-        let head = i % NUM_HEADS;
-        let batch = i / NUM_HEADS;
-        (
-          LhsMatrix::<SEQ_LEN, HEAD_DIM>::from_fn(|LogicalCoord { r, c }| {
-            q[LogicalCoord {
-              r: r + batch * SEQ_LEN,
-              c: c + head * HEAD_DIM,
-            }]
-          }),
-          TransposedRhsMatrix::<SEQ_LEN, HEAD_DIM>::from_fn(|LogicalCoord { r, c }| {
-            k[LogicalCoord {
-              r: r + batch * SEQ_LEN,
-              c: c + head * HEAD_DIM,
-            }]
-          }),
-          RhsMatrix::<SEQ_LEN, HEAD_DIM>::from_fn(|LogicalCoord { r, c }| {
-            v[LogicalCoord {
-              r: r + batch * SEQ_LEN,
-              c: c + head * HEAD_DIM,
-            }]
-          }),
-        )
-      })
-      .collect_vec();
+    let qkvs = [(); BATCH_SIZE * NUM_HEADS].enumerate_map(|i, _| {
+      let head = i % NUM_HEADS;
+      let batch = i / NUM_HEADS;
+      (
+        LhsMatrix::<SEQ_LEN, HEAD_DIM>::from_fn(|LogicalCoord { r, c }| {
+          q[LogicalCoord {
+            r: r + batch * SEQ_LEN,
+            c: c + head * HEAD_DIM,
+          }]
+        }),
+        TransposedRhsMatrix::<SEQ_LEN, HEAD_DIM>::from_fn(|LogicalCoord { r, c }| {
+          k[LogicalCoord {
+            r: r + batch * SEQ_LEN,
+            c: c + head * HEAD_DIM,
+          }]
+        }),
+        RhsMatrix::<SEQ_LEN, HEAD_DIM>::from_fn(|LogicalCoord { r, c }| {
+          v[LogicalCoord {
+            r: r + batch * SEQ_LEN,
+            c: c + head * HEAD_DIM,
+          }]
+        }),
+      )
+    });
 
     let qs = qkvs.iter().map(|(q, _, _)| rope_lhs(q));
     let ks = qkvs.iter().map(|(_, k, _)| rope_rhs_t(k));
@@ -177,11 +175,11 @@ impl<'a> Layer<'a> {
 
     let vs = qkvs.iter().map(|(_, _, v)| v);
     // BATCH_SIZE * NUM_HEADS of [SEQ_LEN, HEAD_DIM]
-    let weighted_vs = vs.zip(qkt).map(|(v, qkt)| qkt.mul_l(v)).collect_vec();
+    let mut weighted_vs = vs.zip(qkt).map(|(v, qkt)| qkt.mul_l(v));
 
     // BATCH_SIZE of [SEQ_LEN, NUM_HEADS * HEAD_DIM]
-    let reshaped_vs = [(); BATCH_SIZE].enumerate_map(|batch, _| {
-      let vs = &weighted_vs[batch * NUM_HEADS..(batch + 1) * NUM_HEADS];
+    let reshaped_vs = [(); BATCH_SIZE].map(|_| {
+      let vs = [(); NUM_HEADS].map(|_| weighted_vs.next().unwrap());
       LhsMatrix::<SEQ_LEN, ATTN_DIM>::from_fn(|LogicalCoord { r, c }| {
         let head = c / HEAD_DIM;
         let c = c % HEAD_DIM;
