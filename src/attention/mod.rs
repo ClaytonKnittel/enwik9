@@ -201,7 +201,7 @@ impl<'a> Layer<'a> {
   }
 }
 
-pub struct AttentionModel<'a> {
+struct AttentionModel<'a> {
   lm_head: &'a [f32],
   embedding_table: RhsMatrix<EMBED_DIM, VOCAB_SIZE>,
   layers: Vec<Layer<'a>>,
@@ -209,7 +209,7 @@ pub struct AttentionModel<'a> {
 }
 
 impl<'a> AttentionModel<'a> {
-  pub fn new(st: &SafeTensors<'a>) -> Self {
+  fn new(st: &SafeTensors<'a>) -> Self {
     let lm_head = load_as_f32_array(st, "lm_head.weight");
     let embedding_table =
       RhsMatrix::<EMBED_DIM, VOCAB_SIZE>::from_fn(|coord| lm_head[coord.c * EMBED_DIM + coord.r]);
@@ -228,31 +228,47 @@ impl<'a> AttentionModel<'a> {
     }
   }
 
-  fn forward_pass(&self, input: &str) -> LhsMatrix<{ BATCH_SIZE * SEQ_LEN }, VOCAB_SIZE> {
-    assert_eq!(input.len(), SEQ_LEN);
-
-    let mut x = LhsMatrix::<{ BATCH_SIZE * SEQ_LEN }, EMBED_DIM>::from_fn(|coord| {
-      let pos = coord.r % SEQ_LEN;
-      let batch = coord.r / SEQ_LEN;
-      assert_eq!(batch, 0);
-      let c = input.as_bytes()[pos] as char;
-      self.lm_head[char_to_index(c) * EMBED_DIM + coord.c]
-    });
-
-    for layer in &self.layers {
-      x = layer.forward_pass(&x);
+  fn forward_pass(
+    &self,
+    x: &LhsMatrix<{ BATCH_SIZE * SEQ_LEN }, EMBED_DIM>,
+  ) -> LhsMatrix<{ BATCH_SIZE * SEQ_LEN }, VOCAB_SIZE> {
+    let mut out = self.layers[0].forward_pass(x);
+    for layer in &self.layers[1..] {
+      out = layer.forward_pass(&out);
     }
 
-    self.post_lm.layer_norm(&mut x);
+    self.post_lm.layer_norm(&mut out);
 
-    let output = x.mul_l(&self.embedding_table);
+    let output = out.mul_l(&self.embedding_table);
     softmax::softmax(output)
   }
+}
 
-  pub fn predict_next_tokens(&self, input: &str) -> Vec<(char, f32)> {
-    let output = self.forward_pass(input);
+pub struct AttentionModelState<'a> {
+  model: AttentionModel<'a>,
+  input: LhsMatrix<{ BATCH_SIZE * SEQ_LEN }, EMBED_DIM>,
+  /// The number of tokens that have been populated in `input` so far. Capped at `SEQ_LEN`.
+  input_len: u32,
+}
 
-    let r = SEQ_LEN - 1;
+impl<'a> AttentionModelState<'a> {
+  pub fn new(st: &SafeTensors<'a>) -> Self {
+    Self {
+      model: AttentionModel::new(st),
+      input: Matrix::zero(),
+      input_len: 0,
+    }
+  }
+
+  pub fn reset(&mut self) {
+    self.input_len = 0;
+  }
+
+  pub fn predict(&self) -> Vec<(char, f32)> {
+    assert_ne!(self.input_len, 0);
+    let output = self.model.forward_pass(&self.input);
+
+    let r = self.input_len as usize - 1;
     let mut row = (0..VOCAB_SIZE)
       .map(|c| output[LogicalCoord { r, c }])
       .enumerate()
@@ -270,6 +286,26 @@ impl<'a> AttentionModel<'a> {
     row.sort_by(|(_, p1), (_, p2)| p2.total_cmp(p1));
     row
   }
+
+  pub fn advance(&mut self, token: char) {
+    if self.input_len as usize == SEQ_LEN {
+      // Shift all rows up one
+      for r in 0..BATCH_SIZE * SEQ_LEN - 1 {
+        for c in 0..EMBED_DIM {
+          let v = self.input[LogicalCoord { r: r + 1, c }];
+          self.input[LogicalCoord { r, c }] = v;
+        }
+      }
+    } else {
+      self.input_len += 1;
+    }
+
+    // Add `token`'s embedding to the now-empty last row
+    let r = self.input_len as usize - 1;
+    for c in 0..EMBED_DIM {
+      self.input[LogicalCoord { r, c }] = self.model.lm_head[char_to_index(token) * EMBED_DIM + c];
+    }
+  }
 }
 
 #[cfg(test)]
@@ -277,15 +313,22 @@ mod tests {
   use super::*;
   use googletest::prelude::*;
 
+  fn set_up_predictor<'a>(st: &SafeTensors<'a>, input: &str) -> AttentionModelState<'a> {
+    let mut model = AttentionModelState::new(st);
+    for c in input.chars() {
+      model.advance(c);
+    }
+    model
+  }
+
   #[gtest]
   fn test_attn_sally() {
     let weights_bytes = std::fs::read(CKPT_FILE).unwrap();
     let st = SafeTensors::deserialize(&weights_bytes).unwrap();
-    let model = AttentionModel::new(&st);
 
     expect_that!(
-      model
-        .predict_next_tokens("Sally went to the farmer's marke")
+      set_up_predictor(&st, "Sally went to the farmer's marke")
+        .predict()
         .into_iter()
         .take(10)
         .collect_vec(),
@@ -301,11 +344,10 @@ mod tests {
   fn test_attn_we_the_people() {
     let weights_bytes = std::fs::read(CKPT_FILE).unwrap();
     let st = SafeTensors::deserialize(&weights_bytes).unwrap();
-    let model = AttentionModel::new(&st);
 
     expect_that!(
-      model
-        .predict_next_tokens("We the People of the United Stat")
+      set_up_predictor(&st, "We the People of the United Stat")
+        .predict()
         .into_iter()
         .take(10)
         .collect_vec(),

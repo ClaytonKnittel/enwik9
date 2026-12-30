@@ -1,7 +1,7 @@
 use std::{hint::black_box, time::Duration};
 
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
-use enwik9::attention::{AttentionModel, config::CKPT_FILE};
+use enwik9::attention::{AttentionModelState, config::CKPT_FILE};
 use rand::{Rng, RngExt, distr::Alphanumeric};
 use safetensors::SafeTensors;
 
@@ -22,13 +22,19 @@ fn bench_attn(c: &mut Criterion) {
 
   let weights_bytes = std::fs::read(CKPT_FILE).unwrap();
   let st = SafeTensors::deserialize(&weights_bytes).unwrap();
-  let model = AttentionModel::new(&st);
 
   group.bench_function("forward_pass", |b| {
     b.iter_batched(
-      || random_string(32, &mut rng),
-      |input| {
-        let output = model.predict_next_tokens(&input);
+      || {
+        let input = random_string(32, &mut rng);
+        let mut model = AttentionModelState::new(&st);
+        for c in input.chars() {
+          model.advance(c);
+        }
+        model
+      },
+      |model| {
+        let output = model.predict();
         black_box(output);
       },
       BatchSize::LargeInput,

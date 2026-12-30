@@ -27,7 +27,6 @@ impl NextTokens {
   }
 }
 
-#[derive(Clone)]
 struct FixedTextState {
   text: &'static [u8],
 }
@@ -54,7 +53,6 @@ impl State for FixedTextState {
 }
 
 /// All raw text states are terminated by a `<` token.
-#[derive(Clone)]
 struct RawTextState;
 
 impl RawTextState {
@@ -94,7 +92,6 @@ impl State for RawTextState {
 
 /// `U32State`s appear in groups of 4, and are always the four bytes of the
 /// u32 that makes up the numeric value.
-#[derive(Clone)]
 struct U32State;
 
 impl U32State {
@@ -122,7 +119,6 @@ impl State for U32State {
   }
 }
 
-#[derive(Clone)]
 struct TransitionState(NextTokens);
 
 impl State for TransitionState {
@@ -135,7 +131,6 @@ impl State for TransitionState {
   }
 }
 
-#[derive(Clone)]
 struct PreludeState(FixedTextState);
 
 impl PreludeState {
@@ -175,7 +170,6 @@ impl PreludeState {
   }
 }
 
-#[derive(Clone)]
 enum PageState {
   /// "  <page>\n    <title>"
   TitlePrefix(FixedTextState),
@@ -232,7 +226,6 @@ impl PageState {
   }
 }
 
-#[derive(Clone)]
 enum RevisionState {
   /// "ision>\n      <id>"
   IdPrefix(FixedTextState),
@@ -389,7 +382,6 @@ impl RevisionState {
   }
 }
 
-#[derive(Clone)]
 enum EnwikState {
   /// Represents the prelude of the corpus. It is known to be the first state,
   /// and only appears there.
