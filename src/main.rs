@@ -84,6 +84,7 @@ fn predict() {
     print!("{}", token);
     stdout().flush().unwrap();
     if token == '<' {
+      println!();
       break;
     }
   }
