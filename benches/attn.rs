@@ -40,6 +40,27 @@ fn bench_attn(c: &mut Criterion) {
       BatchSize::LargeInput,
     );
   });
+
+  group.bench_function("auto_regressive_attn", |b| {
+    b.iter_batched(
+      || {
+        let input = random_string(1, &mut rng);
+        let mut model = AttentionModelState::new(&st);
+        for c in input.chars() {
+          model.advance(c);
+        }
+        model
+      },
+      |mut model| {
+        for _ in 0..64 {
+          let output = model.predict();
+          model.advance(output[0].0);
+          black_box(output);
+        }
+      },
+      BatchSize::LargeInput,
+    );
+  });
 }
 
 criterion_group!(benches, bench_attn);
