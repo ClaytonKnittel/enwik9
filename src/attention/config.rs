@@ -1,4 +1,4 @@
-pub const CKPT_FILE: &str = "testdata/ckpt_00001999.safetensors";
+pub const CKPT_FILE: &str = "testdata/ckpt_00000999.safetensors";
 
 pub const BATCH_SIZE: usize = 1;
 pub const SEQ_LEN: usize = 32;

@@ -63,6 +63,9 @@ fn predict() {
 
   let weights_bytes = std::fs::read(enwik9::attention::config::CKPT_FILE).unwrap();
   let st = safetensors::SafeTensors::deserialize(&weights_bytes).unwrap();
+  for (name, view) in st.tensors() {
+    println!("{}: {:?}", name, view.shape());
+  }
 
   let mut model = set_up_predictor(&st, r#"<text xml:space="preserve">"#);
   loop {
