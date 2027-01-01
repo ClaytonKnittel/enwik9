@@ -6,6 +6,6 @@ pub trait Tokenizer {
   type OutputToken;
 
   fn tokenize(
-    stream: impl Iterator<Item = Self::InputToken>,
+    stream: impl IntoIterator<Item = Self::InputToken>,
   ) -> impl Iterator<Item = Self::OutputToken>;
 }

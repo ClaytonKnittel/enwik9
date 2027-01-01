@@ -87,8 +87,8 @@ impl Tokenizer for Chunker {
   type InputToken = u8;
   type OutputToken = ChunkToken;
 
-  fn tokenize(stream: impl Iterator<Item = u8>) -> impl Iterator<Item = ChunkToken> {
-    ChunkIter::new(stream)
+  fn tokenize(stream: impl IntoIterator<Item = u8>) -> impl Iterator<Item = ChunkToken> {
+    ChunkIter::new(stream.into_iter())
   }
 }
 
@@ -276,10 +276,26 @@ mod tests {
   use super::*;
   use googletest::prelude::*;
 
-  fn chunk(input: &str) -> Vec<String> {}
+  fn chunk(input: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut last = vec![];
+    for token in Chunker::tokenize(input.bytes()) {
+      match token {
+        ChunkToken::Byte(b) => last.push(b),
+        ChunkToken::ChunkBoundary => {
+          out.push(String::from_utf8(last.clone()).unwrap());
+          last.clear();
+        }
+      }
+    }
+
+    assert!(!last.is_empty());
+    out.push(String::from_utf8(last).unwrap());
+    out
+  }
 
   #[gtest]
   fn test_chunk_simple() {
-    expect_that!();
+    expect_that!(chunk("test string"), elements_are!["test", " string"]);
   }
 }
