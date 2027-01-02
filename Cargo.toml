@@ -13,8 +13,8 @@ safetensors = "0.8.0"
 trig-const = "0.4.2"
 
 [workspace]
-members = [".", "arithmetic_coder", "matmul"]
-default-members = [".", "arithmetic_coder", "matmul"]
+members = [".", "arithmetic_coder", "matmul", "tokenizer"]
+default-members = [".", "arithmetic_coder", "matmul", "tokenizer"]
 
 [dev-dependencies]
 criterion = "0.8.2"

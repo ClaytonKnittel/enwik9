@@ -1,5 +1,5 @@
-mod bpe;
-mod chunker;
+pub mod bpe;
+pub mod chunker;
 
 pub trait Tokenizer {
   type InputToken;
