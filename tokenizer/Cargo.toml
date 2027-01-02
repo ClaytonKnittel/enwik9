@@ -7,3 +7,4 @@ edition = "2024"
 
 [dev-dependencies]
 googletest = "0.15.0"
+itertools = "0.16.0"

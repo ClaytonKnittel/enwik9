@@ -7,20 +7,25 @@ use crate::{
 
 const VOCAB_SIZE: usize = 4096;
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct BytePairToken {
   encoding: u16,
 }
 
 impl BytePairToken {
-  fn nil() -> Self {
+  const fn nil() -> Self {
     Self { encoding: 0 }
   }
 
-  fn from_byte(byte: u8) -> Self {
+  const fn from_byte(byte: u8) -> Self {
     Self {
       encoding: byte as u16,
     }
+  }
+
+  const fn from_encoding(encoding: u16) -> Self {
+    debug_assert!(encoding >= 256);
+    Self { encoding }
   }
 }
 
@@ -45,10 +50,9 @@ impl Tokenizer for BytePairEncoder {
   type InputToken = u8;
   type OutputToken = BytePairToken;
 
-  fn tokenize(stream: impl IntoIterator<Item = u8>) -> impl Iterator<Item = BytePairToken> {
-    let str = Chunker::tokenize(stream);
-    todo!();
-    std::iter::empty()
+  fn tokenize(&self, stream: impl IntoIterator<Item = u8>) -> impl Iterator<Item = BytePairToken> {
+    let chunked_stream = Chunker::tokenize(stream);
+    BytePairEncoderIterator::new(self, chunked_stream.fuse())
   }
 }
 
@@ -93,6 +97,16 @@ impl<'a, I> BytePairEncoderIterator<'a, I> {
       TokenPair::new(l, r)
     })
   }
+
+  fn get(&self, i: usize) -> BytePairToken {
+    debug_assert!(i < self.window_len());
+    self.window[(self.window_offset as usize + i) % WINDOW_SIZE]
+  }
+
+  fn set(&mut self, i: usize, val: BytePairToken) {
+    debug_assert!(i < self.window_len());
+    self.window[(self.window_offset as usize + i) % WINDOW_SIZE] = val;
+  }
 }
 
 impl<'a, I> BytePairEncoderIterator<'a, I>
@@ -111,6 +125,7 @@ where
           if i == 0 {
             return false;
           } else {
+            self.coalesce();
             return true;
           }
         }
@@ -118,18 +133,45 @@ where
     }
 
     self.window_state = WindowState::Feeding;
-    self.coalesce_until_end_of_chunk();
+    self.coalesce();
     true
   }
 
-  fn coalesce_until_end_of_chunk(&mut self) {
-    debug_assert!(matches!(self.window_state, WindowState::Feeding));
+  fn feed_forward(&mut self) {
+    match &mut self.window_state {
+      WindowState::Feeding => {
+        match self.stream.next() {
+          Some(ChunkToken::Byte(byte)) => {
+            self.set(WINDOW_SIZE - 1, BytePairToken::from_byte(byte));
+          }
+          Some(ChunkToken::ChunkBoundary) | None => {
+            self.window_state = WindowState::Finished {
+              size: WINDOW_SIZE as u32 - 1,
+            };
+          }
+        }
+        self.coalesce();
+      }
+      WindowState::Finished { size } => {
+        *size -= 1;
+      }
+    }
+  }
 
-    let smallest_pair = self
+  fn coalesce(&mut self) {
+    while let Some((pos, token)) = self
       .byte_pairs()
       .enumerate()
       .flat_map(|(i, pair)| self.encoder.token_map.get(&pair).map(|merged| (i, merged)))
-      .min_by_key(|&(_, token)| token);
+      .min_by_key(|&(_, token)| token)
+    {
+      self.set(pos, *token);
+      for i in pos + 1..self.window_len() - 1 {
+        self.set(i, self.get(i + 1));
+      }
+
+      self.feed_forward();
+    }
   }
 }
 
@@ -141,11 +183,94 @@ where
 
   fn next(&mut self) -> Option<Self::Item> {
     match self.window_state {
-      WindowState::Feeding => {}
       WindowState::Finished { size: 0 } => {
-        self.stream.next()?;
+        if !self.hydrate() {
+          return None;
+        }
+        self.next()
       }
-      WindowState::Finished { size } => {}
+      WindowState::Feeding | WindowState::Finished { .. } => {
+        let res = self.get(0);
+        self.window_offset = (self.window_offset + 1) % WINDOW_SIZE as u32;
+        self.feed_forward();
+        Some(res)
+      }
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use googletest::prelude::*;
+  use itertools::Itertools;
+
+  const T_A: BytePairToken = BytePairToken::from_byte(b'a');
+  const T_B: BytePairToken = BytePairToken::from_byte(b'b');
+  const T_C: BytePairToken = BytePairToken::from_byte(b'c');
+
+  const T1: BytePairToken = BytePairToken::from_encoding(256);
+  const T2: BytePairToken = BytePairToken::from_encoding(257);
+
+  fn build_encoder(
+    mappings: impl IntoIterator<Item = ((BytePairToken, BytePairToken), BytePairToken)>,
+  ) -> BytePairEncoder {
+    BytePairEncoder {
+      token_map: mappings
+        .into_iter()
+        .map(|((t1, t2), mapped)| (TokenPair::new(t1, t2), mapped))
+        .collect(),
+    }
+  }
+
+  #[gtest]
+  fn test_encoder() {
+    let encoder = build_encoder([((T_A, T_B), T1)]);
+
+    expect_that!(
+      encoder.tokenize("ababc".bytes()).collect_vec(),
+      elements_are![T1, T1, T_C]
+    );
+  }
+
+  #[gtest]
+  fn test_encoder_nested_left() {
+    let encoder = build_encoder([((T_A, T_B), T1), ((T_A, T1), T2)]);
+
+    expect_that!(
+      encoder.tokenize("aaabc".bytes()).collect_vec(),
+      elements_are![T_A, T2, T_C]
+    );
+  }
+
+  #[gtest]
+  fn test_encoder_nested_right() {
+    let encoder = build_encoder([((T_A, T_B), T1), ((T1, T_B), T2)]);
+
+    expect_that!(
+      encoder.tokenize("aabbc".bytes()).collect_vec(),
+      elements_are![T_A, T2, T_C]
+    );
+  }
+
+  #[gtest]
+  fn test_encoder_priority() {
+    let encoder = build_encoder([((T_A, T_B), T2), ((T_B, T_C), T1)]);
+
+    expect_that!(
+      encoder.tokenize("abc".bytes()).collect_vec(),
+      elements_are![T_A, T1]
+    );
+  }
+
+  #[gtest]
+  fn test_encoder_windowed() {
+    let encoder = build_encoder([((T_A, T_B), T1), ((T1, T_C), T2)]);
+
+    let expected = [T2; 65];
+    expect_that!(
+      encoder.tokenize("abc".repeat(65).bytes()).collect_vec(),
+      container_eq(expected)
+    );
   }
 }
